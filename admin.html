@@ -393,7 +393,7 @@
             <option value="perdida">Perdidas</option><option value="danificada">Danificadas</option><option value="sem_tag">Sem tag gravada</option>
           </select>
           <span class="espaco"></span>
-          <button class="btn" data-imprimir disabled>Imprimir etiquetas</button>
+          <button class="btn" data-imprimir disabled>Imprimir QR codes</button>
           <button class="btn" data-sequencia>Gravar tags em sequência</button>
           <button class="btn btn-primario" data-cadastrar>+ Cadastrar gaiolas</button>
         </div>
@@ -428,18 +428,18 @@
             <td><strong class="mono">${G.esc(g.codigo)}</strong>${g.descricao ? `<span class="sub">${G.esc(g.descricao)}</span>` : ''}</td>
             <td><span class="selo ${s.cls}">${s.nome}</span>${g.situacao_motivo ? `<span class="sub">${G.esc(g.situacao_motivo)}</span>` : ''}</td>
             <td>${c ? `<span class="mono">${G.esc(c.codigo)}</span> ${G.seloStatus(c.status)}<span class="sub">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)}</span>` : '<span class="muted">—</span>'}</td>
-            <td>${g.tag_uid ? `<span class="mono pequeno">${G.esc(g.tag_uid)}</span>` : '<span class="selo vermelho sem-ponto">Sem tag</span>'}</td>
+            <td>${g.tag_uid ? `<span class="mono pequeno">${G.esc(g.tag_uid)}</span>` : '<span class="selo esmaltacao sem-ponto" title="Sem tag NFC: use o QR code">Sem tag · usa QR</span>'}</td>
             <td class="num">${g.total_ciclos}</td>
             <td class="acoes">
               <button class="btn btn-pequeno" data-gravar="${g.codigo}">${g.tag_uid ? 'Trocar tag' : 'Gravar tag'}</button>
-              <button class="btn btn-pequeno" data-etiqueta="${g.codigo}">Etiqueta</button>
+              <button class="btn btn-pequeno" data-etiqueta="${g.codigo}">QR code</button>
               <button class="btn btn-pequeno" data-situacao="${g.codigo}">Situação</button>
             </td>
           </tr>`;
         }).join('') : `<tr><td colspan="7" class="vazio">${D.gaiolas.length ? 'Nenhuma gaiola nesse filtro.' : 'Nenhuma gaiola cadastrada. Comece por “Cadastrar gaiolas” (piloto: 20).'}</td></tr>`;
         G.$('[data-todas]', sec).checked = lista.length > 0 && lista.every((g) => sel.has(g.codigo));
         btnImp.disabled = sel.size === 0;
-        btnImp.textContent = sel.size ? `Imprimir etiquetas (${sel.size})` : 'Imprimir etiquetas';
+        btnImp.textContent = sel.size ? `Imprimir QR codes (${sel.size})` : 'Imprimir QR codes';
       };
       const recarregar = async () => { await carregarGaiolas(); desenhar(); };
       busca.addEventListener('input', desenhar);
@@ -454,7 +454,7 @@
         c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel);
         G.$('[data-todas]', sec).checked = filtrados().every((g) => sel.has(g.codigo));
         btnImp.disabled = sel.size === 0;
-        btnImp.textContent = sel.size ? `Imprimir etiquetas (${sel.size})` : 'Imprimir etiquetas';
+        btnImp.textContent = sel.size ? `Imprimir QR codes (${sel.size})` : 'Imprimir QR codes';
       });
       btnImp.addEventListener('click', () => G.imprimirEtiquetas([...sel].sort()).catch((e) => G.toast(e.message, 'erro')));
       G.$('[data-cadastrar]', sec).addEventListener('click', () => formCadastrarGaiolas(recarregar));
@@ -466,10 +466,28 @@
       sec.addEventListener('click', (e) => {
         const gr = e.target.closest('[data-gravar]'), et = e.target.closest('[data-etiqueta]'), si = e.target.closest('[data-situacao]');
         if (gr) gravarTag(gr.dataset.gravar, recarregar, false);
-        else if (et) G.imprimirEtiquetas([et.dataset.etiqueta]).catch((er) => G.toast(er.message, 'erro'));
+        else if (et) mostrarQR(et.dataset.etiqueta);
         else if (si) formSituacao(D.gaiolas.find((g) => g.codigo === si.dataset.situacao), recarregar);
       });
       desenhar();
+    }
+
+    // QR code da gaiola na tela (dá para ler direto do monitor) + imprimir.
+    // Substitui a tag NFC enquanto ela não existe: no celular, Ler gaiola › Ler QR.
+    async function mostrarQR(codigo) {
+      const corpo = G.el(`<div class="pilha" style="text-align:center">
+        <div data-qr style="width:min(320px,100%);margin:0 auto;background:#fff;padding:8px;border-radius:12px"><span class="carregando"></span></div>
+        <div class="mono" style="font-size:1.6rem;font-weight:800">${G.esc(codigo)}</div>
+        <p class="muted pequeno">No celular: <strong>Ler gaiola › Ler QR</strong>, de dentro do app.<br>Abrir pela câmera normal do celular só mostra a gaiola.</p>
+      </div>`);
+      G.modal({
+        titulo: 'QR code da gaiola',
+        corpo,
+        botoes: [{ texto: 'Fechar' }, { texto: 'Imprimir etiqueta', classe: 'btn-primario', acao: () => G.imprimirEtiquetas([codigo]) }],
+      });
+      try {
+        G.$('[data-qr]', corpo).innerHTML = await G.qrSVG(G.urlGaiola(codigo), 'Q');
+      } catch (e) { G.$('[data-qr]', corpo).textContent = 'Não consegui gerar o QR: ' + e.message; }
     }
 
     function formCadastrarGaiolas(recarregar) {

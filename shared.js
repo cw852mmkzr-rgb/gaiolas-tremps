@@ -808,7 +808,7 @@
     const itens = [];
     for (const c of codigos) {
       const svg = await G.qrSVG(G.urlGaiola(c), 'Q');
-      itens.push(`<div class="etiqueta">${svg}<div><div class="cod">${G.esc(c)}</div><div class="sub">Tremps · Gaiola<br>Etiqueta de reserva<br>Aponte a câmera</div></div></div>`);
+      itens.push(`<div class="etiqueta">${svg}<div><div class="cod">${G.esc(c)}</div><div class="sub">Tremps · Gaiola<br>Etiqueta QR<br>Ler pelo app</div></div></div>`);
     }
     area.innerHTML = `<div class="etiquetas">${itens.join('')}</div>`;
     document.body.classList.add('imprimindo');
