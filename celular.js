@@ -952,7 +952,7 @@
     }
     C.tela = 'acao';
     try { await carregarCadastros(); } catch (e) { return telaMensagem({ titulo: 'Sem conexão', texto: e.message, botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }] }); }
-    let caminho = null, enviando = false;
+    let caminho = null, enviando = false, ia = null;
     app.innerHTML = `<div class="pagina-estreita pilha">
       <div class="card pilha">
         <h2>Etiqueta azul — peças de fora</h2>
@@ -978,13 +978,58 @@
     G.$('[data-voltar]', app).addEventListener('click', () => irPara(''));
     const f = G.$('[data-form]', app), arquivo = G.$('[data-arquivo]', app), st = G.$('[data-foto-st]', app), bFoto = G.$('[data-foto]', app);
     ligarClientePeca(f);
+    // Campo preenchido pela IA fica marcado até a pessoa mexer nele
+    f.addEventListener('input', (e) => { const c = e.target.closest('.campo-ia'); if (c) c.classList.remove('campo-ia'); });
+    const okFoto = '<span style="color:var(--expedicao);font-weight:700">Foto enviada ✓</span>';
+
+    // Fase 7: a IA (Edge Function ler-etiqueta) lê a foto e SUGERE cliente / peça / quantidade.
+    // Só preenche campo vazio; quem confirma é o operador. Se a função não responder, segue à mão.
+    async function lerComIA(path) {
+      ia = null;
+      st.innerHTML = `${okFoto} <span class="carregando"></span> Lendo a etiqueta…`;
+      try {
+        const r = await G.funcao('ler-etiqueta', { path });
+        if (path !== caminho) return; // trocou de foto no meio
+        ia = { cliente: r.cliente, codigo_peca: r.codigo_peca, quantidade: r.quantidade, legivel: r.legivel !== false,
+               lido: r.lido || null, observacao: r.observacao || null, modelo: r.modelo || null, em: new Date().toISOString() };
+        if (!ia.legivel) {
+          st.innerHTML = `${okFoto} A leitura automática não conseguiu ler esta etiqueta. Preencha à mão ou tire outra foto.`;
+          return;
+        }
+        const preenchidos = [];
+        [['cliente', r.cliente], ['codigo_peca', r.codigo_peca], ['quantidade', r.quantidade]].forEach(([k, v]) => {
+          const el = G.$(`[data-f="${k}"]`, f);
+          if (v != null && String(v).trim() !== '' && !el.value.trim()) {
+            el.value = v;
+            el.closest('.campo').classList.add('campo-ia');
+            preenchidos.push(k);
+          }
+        });
+        listaPecas(val(f, 'cliente'));
+        const avisos = [];
+        if (r.cadastrado && r.cliente && r.cadastrado.cliente === false) avisos.push(`o cliente "${r.cliente}" não está no cadastro`);
+        if (r.cadastrado && r.codigo_peca && r.cadastrado.codigo_peca === false) avisos.push(`a peça "${r.codigo_peca}" não está no cadastro`);
+        st.innerHTML = preenchidos.length
+          ? `${okFoto} <strong>Leitura automática preencheu ${preenchidos.length} campo(s).</strong> Confira com a etiqueta antes de registrar.` +
+            (avisos.length ? `<br><span style="color:var(--esmaltacao);font-weight:600">Atenção: ${G.esc(avisos.join(' e '))}.</span>` : '') +
+            (r.observacao ? `<br><span class="muted">${G.esc(r.observacao)}</span>` : '')
+          : `${okFoto} Confira os dados e registre.`;
+      } catch (_) {
+        if (path !== caminho) return;
+        st.innerHTML = `${okFoto} Leitura automática indisponível agora — preencha à mão.`;
+      }
+    }
+
     bFoto.addEventListener('click', () => arquivo.click());
     arquivo.addEventListener('change', async () => {
       const file = arquivo.files && arquivo.files[0];
       if (!file) return;
       caminho = null;
+      ia = null;
       enviando = true;
       mostrarErro('');
+      // nova foto: apaga só o que a IA tinha posto e ninguém mexeu
+      G.$$('.campo-ia', f).forEach((c) => { G.$('.input', c).value = ''; c.classList.remove('campo-ia'); });
       G.$('[data-previa]', app).innerHTML = `<img class="foto-prev" src="${URL.createObjectURL(file)}" alt="Foto da etiqueta">`;
       bFoto.textContent = 'Tirar outra foto';
       st.innerHTML = '<span class="carregando"></span> Enviando a foto…';
@@ -996,8 +1041,9 @@
         const { error } = await G.sb.storage.from('etiquetas').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
         if (error) throw new Error(G.msgErro(error));
         caminho = path;
-        st.innerHTML = '<span style="color:var(--expedicao);font-weight:700">Foto enviada ✓</span> Confira os dados e registre.';
-        // Fase 7: aqui a IA (Edge Function ler-etiqueta) vai preencher cliente / peça / quantidade.
+        enviando = false;
+        arquivo.value = '';
+        await lerComIA(path);
       } catch (e) {
         st.innerHTML = '';
         mostrarErro('A foto não foi enviada: ' + e.message);
@@ -1013,7 +1059,7 @@
       const d = { cliente: exigir(val(f, 'cliente'), 'Cliente'), peca: exigir(val(f, 'codigo_peca').toUpperCase(), 'Cód. / Peça'), qtd: inteiro(val(f, 'quantidade')) };
       if (!(d.qtd > 0)) throw new Error('Informe a quantidade (número maior que zero).');
       const r = await G.rpc('gaiola_esmaltacao_registrar_externa', {
-        p_token: G.token(), p_cliente: d.cliente, p_codigo_peca: d.peca, p_quantidade: d.qtd, p_foto_etiqueta: caminho, p_ia_leitura: null,
+        p_token: G.token(), p_cliente: d.cliente, p_codigo_peca: d.peca, p_quantidade: d.qtd, p_foto_etiqueta: caminho, p_ia_leitura: ia,   // guarda o que a IA leu, para comparar com o que foi confirmado
       });
       return { ...d, ...r };
     }, (r) => ({ titulo: `Lote ${r.codigo} registrado`, texto: 'Já está em esmaltação e aparece para a Expedição.', detalhes: [['Lote', r.codigo], ['Cliente', r.cliente], ['Peça', r.peca], ['Quantidade', G.fmtNum(r.qtd)]] })));

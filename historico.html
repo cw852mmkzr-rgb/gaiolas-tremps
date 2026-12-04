@@ -88,10 +88,26 @@
       } catch (_) { celulares = {}; }
       return celulares;
     }
+    // O que a leitura automática da etiqueta azul sugeriu × o que o operador confirmou
+    function leituraIA(c) {
+      const ia = c.ia_leitura;
+      if (!ia) return '<p class="muted pequeno" style="margin-top:8px">Sem leitura automática: dados digitados pelo operador.</p>';
+      if (ia.legivel === false) return '<p class="muted pequeno" style="margin-top:8px">A leitura automática não conseguiu ler esta etiqueta.</p>';
+      const linhas = [['cliente', 'Cliente', c.cliente_original], ['codigo_peca', 'Cód. / Peça', c.codigo_peca_original], ['quantidade', 'Quantidade', c.quantidade_original]]
+        .map(([k, t, confirmado]) => {
+          const lido = ia[k];
+          const dif = lido != null && String(lido).toUpperCase() !== String(confirmado).toUpperCase();
+          return `<tr><td>${t}</td><td>${G.esc(lido ?? '—')}</td><td class="${dif ? 'dif' : ''}">${G.esc(confirmado)}${dif ? ' <span class="pequeno">(corrigido pelo operador)</span>' : ''}</td></tr>`;
+        }).join('');
+      return `<div class="titulo-secao" style="margin-top:12px">Leitura automática × confirmado</div>
+        <div class="tabela-wrap"><table class="tabela compara"><thead><tr><th>Campo</th><th>Lido pela IA</th><th>Confirmado</th></tr></thead><tbody>${linhas}</tbody></table></div>
+        ${ia.observacao ? `<p class="muted pequeno" style="margin-top:6px">Observação da leitura: ${G.esc(ia.observacao)}</p>` : ''}`;
+    }
     const eventosFmt = (evs, cel) => evs.map((e) => ({ ...e, em: e.criado_em, celular: e.dispositivo_id ? cel[e.dispositivo_id] : null }));
     const tempo = (min) => {
       if (min == null) return '—';
       const m = Math.round(Number(min));
+      if (!(m >= 0)) return '—';
       if (m < 60) return `${m} min`;
       const h = Math.floor(m / 60);
       if (h < 48) return `${h} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim();
@@ -255,7 +271,7 @@
           const { data, error } = await G.sb.storage.from('etiquetas').createSignedUrl(c.foto_etiqueta, 3600);
           if (error) throw error;
           fb.innerHTML = `<div class="titulo-secao">Foto da etiqueta azul</div><a href="${data.signedUrl}" target="_blank" rel="noopener"><img class="foto" src="${data.signedUrl}" alt="Foto da etiqueta azul do lote ${G.esc(c.codigo)}"></a>
-            ${c.ia_leitura ? `<p class="muted pequeno" style="margin-top:6px">Leitura da IA: ${G.esc(JSON.stringify(c.ia_leitura))}</p>` : ''}`;
+            ${leituraIA(c)}`;
         } catch (_) { fb.innerHTML = '<p class="muted">Não consegui abrir a foto.</p>'; }
       }
     }

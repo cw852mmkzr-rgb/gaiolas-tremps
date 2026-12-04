@@ -82,6 +82,23 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 - Admin › Alertas: canal, números, horários, alertas ligados, limites, **prévia** do resumo (não envia nada) e a lista dos últimos alertas.
 - SQL em `sql/fase6_alertas.sql`; a Edge Function em `supabase/functions/gaiolas-resumo/`. O token interno do agendador fica no Vault do Supabase (nunca no repositório).
 
+## Leitura automática da etiqueta azul (fase 7)
+Na Esmaltação, depois da foto da etiqueta azul, o celular chama a Edge Function `ler-etiqueta`:
+- ela lê a foto no bucket privado e manda para o **Gemini 2.5 Flash**;
+- devolve cliente, peça e quantidade.
+
+O app **só preenche campo vazio** e marca "leitura automática, confira". Quem confirma e registra é o operador.
+O que a IA leu fica guardado no lote (`ia_leitura`). O Histórico mostra "Lido pela IA × Confirmado".
+Peça só casa com o cadastro se for igual, ignorando traço, ponto e espaço (`401.1` = `401-1`). Nunca por pedaço de código.
+Enquanto a função não estiver publicada, a tela segue normal: aparece "Leitura automática indisponível — preencha à mão".
+
+**Deploy (feito à parte, uma vez)** — precisa da [Supabase CLI](https://supabase.com/docs/guides/cli) logada:
+```
+supabase secrets set GEMINI_API_KEY=<sua chave do Google AI Studio> --project-ref pbxdedltrnnsfihissuq
+supabase functions deploy ler-etiqueta --project-ref pbxdedltrnnsfihissuq
+```
+A chave do Gemini vai só no secret do Supabase. Nunca coloque essa chave em arquivo deste repositório.
+
 ## Celular sem NFC / tag falhou
 Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
 
