@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Folha do dia · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .controles { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .controles .input { width: auto; min-height: 40px; }
+    .controles .espaco { flex: 1; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: .85rem; }
+    .chip { appearance: none; font: inherit; font-weight: 700; border: 1px solid #fecaca; background: var(--vermelho-claro); color: #b91c1c; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+    .situacao-folha { margin-bottom: 12px; }
+
+    /* ---------- Folha (papel) ---------- */
+    .folha { background: #fff; border: 1px solid var(--line-2); border-radius: 4px; padding: 18px; box-shadow: var(--sombra); color: #000; }
+    .folha-cab { display: grid; grid-template-columns: 150px 1fr 190px; border: 1.5px solid #000; }
+    .folha-cab > div { padding: 8px 10px; }
+    .folha-cab .empresa { border-right: 1.5px solid #000; font-weight: 800; font-size: .85rem; display: grid; place-items: center; text-align: center; }
+    .folha-cab .titulo { border-right: 1.5px solid #000; text-align: center; display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; text-transform: uppercase; }
+    .folha-cab .doc { font-size: .8rem; display: grid; gap: 2px; align-content: center; }
+    .folha-campos { display: grid; grid-template-columns: repeat(4, 1fr); border: 1.5px solid #000; border-top: 0; font-size: .85rem; }
+    .folha-campos > div { padding: 6px 10px; border-right: 1px solid #000; }
+    .folha-campos > div:last-child { border-right: 0; }
+    .folha-campos b { display: block; font-size: .7rem; text-transform: uppercase; color: #333; }
+    .carimbo { display: inline-block; border: 2px solid currentColor; padding: 1px 8px; font-weight: 800; letter-spacing: .05em; }
+    .carimbo.aberta { color: #b45309; }
+    .carimbo.fechada { color: #166534; }
+    table.folha-tab { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 12px; }
+    .folha-tab th, .folha-tab td { border: 1px solid #000; padding: 4px 6px; text-align: left; }
+    .folha-tab th { background: #e5e7eb; font-size: .72rem; text-transform: uppercase; }
+    .folha-tab td.n, .folha-tab th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .folha-tab tr.externa td { background: #eff6ff; }
+    .folha-tab tfoot td { font-weight: 800; background: #f3f4f6; }
+    .folha-totais { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 12px; align-items: start; }
+    .folha-totais h3 { font-size: .8rem; text-transform: uppercase; margin-bottom: 4px; }
+    .folha-totais .folha-tab { margin-top: 0; }
+    .total-geral { border: 1.5px solid #000; padding: 10px; display: grid; gap: 4px; font-size: .9rem; }
+    .total-geral .grande { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .assinaturas { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 30px; margin-top: 46px; }
+    .assinaturas div { border-top: 1px solid #000; padding-top: 4px; text-align: center; font-size: .8rem; }
+    .folha-rodape { margin-top: 18px; font-size: .7rem; color: #444; display: flex; justify-content: space-between; gap: 12px; }
+    .vazio-folha { padding: 30px; text-align: center; color: #555; border: 1px solid #000; border-top: 0; }
+    .alteracoes { margin-top: 16px; }
+    .alteracoes h2 { margin-bottom: 8px; }
+    @media (max-width: 760px) {
+      .folha { padding: 10px; overflow-x: auto; }
+      .folha-cab { grid-template-columns: 1fr; }
+      .folha-cab > div { border-right: 0 !important; border-bottom: 1px solid #000; }
+      .folha-campos { grid-template-columns: 1fr 1fr; }
+      .folha-totais { grid-template-columns: 1fr; }
+      .folha-tab.principal { min-width: 720px; }
+    }
+    @media print {
+      @page { size: A4 landscape; margin: 8mm; }
+      body { background: #fff; }
+      .topo, .nao-imprimir, .toasts { display: none !important; }
+      .pagina { padding: 0; max-width: none; }
+      .folha { border: 0; box-shadow: none; padding: 0; }
+      .folha-tab { font-size: 8.5pt; }
+      .folha-tab tr { break-inside: avoid; }
+      .folha-totais, .assinaturas { break-inside: avoid; }
+      .alteracoes { break-before: page; }
+      .alteracoes .tabela-wrap { border: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina"><div class="tela-centro"><span class="carregando"></span></div></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  /* ===================================================================
+     LAYOUT DA FOLHA OFICIAL — ajuste aqui quando chegar a foto do modelo
+     =================================================================== */
+  const FOLHA = {
+    empresa: 'TREMPS<br>Artefatos de Arame',
+    titulo: 'Controle diário de produção — gaiolas',
+    codigoDoc: 'FOR-PCP-000',          // código do documento (ajustar)
+    revisao: '00',                     // revisão (ajustar)
+    dataRevisao: '—',                  // data da revisão (ajustar)
+    campos: (f) => [                   // linha de campos abaixo do cabeçalho
+      ['Data', f.dataBR],
+      ['Setor', 'Produção / PCP'],
+      ['Gaiolas', f.totalGaiolas],
+      ['Situação', f.situacaoHTML],
+    ],
+    colunas: [                         // colunas da tabela principal
+      ['hora', 'Hora'], ['lote', 'Lote'], ['cliente', 'Cliente'], ['codigo_peca', 'Cód. / Peça'],
+      ['quantidade', 'Qtd', 'n'], ['quem_fez', 'Quem fez'], ['pre_inspecao_por', 'Pré-inspeção'],
+      ['destino', 'Destino'], ['apontado_por', 'Apontado por'],
+    ],
+    assinaturas: ['Responsável Produção', 'PCP', 'Conferido por'],
+    rodape: 'Documento gerado pelo sistema de gaiolas NFC — a versão oficial é a registrada no fechamento.',
+  };
+  </script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'folha.html', titulo: 'Folha do dia', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+    const podeFechar = G.temPerfil(eu, 'pcp');
+
+    const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const hoje = G.hojeSP();
+    let data = /^\d{4}-\d{2}-\d{2}$/.test(new URLSearchParams(location.search).get('data') || '') ? new URLSearchParams(location.search).get('data') : hoje;
+    let ultimo = null;   // último estado desenhado (para fechar / imprimir)
+
+    app.innerHTML = `
+      <div class="controles nao-imprimir">
+        <button class="btn" data-ant aria-label="Dia anterior">‹</button>
+        <input class="input" type="date" data-data max="${hoje}">
+        <button class="btn" data-prox aria-label="Próximo dia">›</button>
+        <button class="btn" data-hoje>Hoje</button>
+        <span class="espaco"></span>
+        <button class="btn" data-imprimir>Imprimir / PDF</button>
+        ${podeFechar ? '<button class="btn btn-primario oculto" data-fechar>Fechar a folha</button>' : ''}
+      </div>
+      <div class="chips nao-imprimir oculto" data-pendentes></div>
+      <div class="situacao-folha nao-imprimir" data-situacao></div>
+      <div data-folha><div class="vazio"><span class="carregando"></span></div></div>
+      <div class="alteracoes" data-alteracoes></div>`;
+    const inData = G.$('[data-data]', app);
+
+    function irPara(d) {
+      if (d > hoje) d = hoje;
+      data = d;
+      history.replaceState(null, '', d === hoje ? location.pathname : '?data=' + d);
+      carregar(true);
+    }
+    inData.addEventListener('change', () => inData.value && irPara(inData.value));
+    G.$('[data-ant]', app).addEventListener('click', () => irPara(somaDias(data, -1)));
+    G.$('[data-prox]', app).addEventListener('click', () => irPara(somaDias(data, 1)));
+    G.$('[data-hoje]', app).addEventListener('click', () => irPara(hoje));
+    G.$('[data-imprimir]', app).addEventListener('click', () => {
+      const t = document.title;
+      document.title = `Folha PCP ${G.fmtData(data).replace(/\//g, '-')}`;
+      window.print();
+      setTimeout(() => (document.title = t), 500);
+    });
+    const bf = G.$('[data-fechar]', app);
+    if (bf) bf.addEventListener('click', fecharFolha);
+    G.$('[data-pendentes]', app).addEventListener('click', (e) => { const c = e.target.closest('[data-ir]'); if (c) irPara(c.dataset.ir); });
+
+    // ----------------------------------------------------------------
+    // Dados
+    // ----------------------------------------------------------------
+    async function carregar(mostrarCarregando) {
+      inData.value = data;
+      G.$('[data-prox]', app).disabled = data >= hoje;
+      if (mostrarCarregando) G.$('[data-folha]', app).innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
+      const pedida = data;
+      try {
+        const folha = await G.q(G.sb.from('gaiola_folhas').select('*').eq('data', pedida).maybeSingle());
+        let linhas, canceladas = 0, alteracoes = [], emCorrecao = 0;
+        if (folha) {
+          linhas = folha.snapshot || [];
+          alteracoes = await G.q(G.sb.from('gaiola_folha_alteracoes').select('*').eq('data', pedida).order('criado_em'));
+          const ids = [...new Set(alteracoes.map((a) => a.ciclo_id))];
+          if (ids.length) {
+            const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo').in('id', ids));
+            const mapa = Object.fromEntries(cs.map((c) => [c.id, c.codigo]));
+            alteracoes.forEach((a) => (a.lote = mapa[a.ciclo_id] || '—'));
+          }
+        } else {
+          const cs = await G.q(G.sb.from('gaiola_ciclos')
+            .select('codigo, origem, aberto_em, cliente, codigo_peca, quantidade, quem_fez, pre_inspecao_por, destino, producao_por, esmaltacao_por, status')
+            .eq('data_apontamento', pedida).order('aberto_em'));
+          canceladas = cs.filter((c) => c.status === 'cancelada').length;
+          emCorrecao = cs.filter((c) => c.status === 'correcao_producao').length;
+          linhas = cs.filter((c) => c.status !== 'cancelada').map((c) => ({
+            lote: c.codigo, origem: c.origem, hora: G.fmtHora(c.aberto_em), cliente: c.cliente, codigo_peca: c.codigo_peca,
+            quantidade: c.quantidade, quem_fez: c.quem_fez, pre_inspecao_por: c.pre_inspecao_por, destino: c.destino,
+            apontado_por: c.producao_por || c.esmaltacao_por,
+          }));
+        }
+        if (pedida !== data) return;   // o usuário já trocou de dia
+        ultimo = { folha, linhas, canceladas, alteracoes, emCorrecao };
+        desenhar();
+      } catch (e) {
+        if (pedida === data) G.$('[data-folha]', app).innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`;
+      }
+      carregarPendentes();
+    }
+
+    // Dias dos últimos 30 com gaiolas e sem folha fechada
+    async function carregarPendentes() {
+      try {
+        const desde = somaDias(hoje, -30);
+        const [cs, fs] = await Promise.all([
+          G.q(G.sb.from('gaiola_ciclos').select('data_apontamento').gte('data_apontamento', desde).lt('data_apontamento', hoje).neq('status', 'cancelada')),
+          G.q(G.sb.from('gaiola_folhas').select('data').gte('data', desde)),
+        ]);
+        const fechadas = new Set(fs.map((f) => f.data));
+        const dias = [...new Set(cs.map((c) => c.data_apontamento))].filter((d) => !fechadas.has(d)).sort();
+        const box = G.$('[data-pendentes]', app);
+        box.classList.toggle('oculto', !dias.length);
+        box.innerHTML = dias.length ? `<span class="muted">Dias sem fechar:</span>${dias.map((d) => `<button class="chip" data-ir="${d}">${G.fmtData(d)}</button>`).join('')}` : '';
+      } catch (_) {}
+    }
+
+    // ----------------------------------------------------------------
+    // Desenho (mesmo layout para a folha ao vivo e para o snapshot oficial)
+    // ----------------------------------------------------------------
+    function agrupar(linhas, chave) {
+      const m = new Map();
+      linhas.forEach((l) => {
+        const k = l[chave] || '—';
+        const g = m.get(k) || { nome: k, gaiolas: 0, pecas: 0 };
+        g.gaiolas++;
+        g.pecas += Number(l.quantidade) || 0;
+        m.set(k, g);
+      });
+      return [...m.values()].sort((a, b) => b.pecas - a.pecas || a.nome.localeCompare(b.nome));
+    }
+    const tabelaTotais = (titulo, rotulo, grupos) => `
+      <div><h3>${titulo}</h3><table class="folha-tab"><thead><tr><th>${rotulo}</th><th class="n">Gaiolas</th><th class="n">Peças</th></tr></thead>
+      <tbody>${grupos.map((g) => `<tr><td>${G.esc(g.nome)}</td><td class="n">${g.gaiolas}</td><td class="n">${G.fmtNum(g.pecas)}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}</tbody></table></div>`;
+
+    function desenhar() {
+      const { folha, linhas, canceladas, alteracoes, emCorrecao } = ultimo;
+      const internas = linhas.filter((l) => l.origem !== 'externa'), externas = linhas.filter((l) => l.origem === 'externa');
+      const soma = (ls) => ls.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+      const bruta = soma(internas), ext = soma(externas);
+
+      // Situação (fora da folha impressa)
+      const sit = G.$('[data-situacao]', app);
+      if (folha) {
+        sit.innerHTML = `<div class="aviso ok"><strong>Folha FECHADA</strong> por ${G.esc(folha.fechada_por)} em ${G.fmtDataHora(folha.fechada_em)}.
+          Mostrando o documento oficial do fechamento${alteracoes.length ? ` e ${alteracoes.length} alteração(ões) posterior(es) abaixo` : ''}.${folha.obs ? `<br>Obs.: ${G.esc(folha.obs)}` : ''}</div>`;
+      } else {
+        sit.innerHTML = `<div class="aviso atencao"><strong>Folha ABERTA</strong> — atualiza sozinha enquanto as gaiolas são apontadas.
+          ${canceladas ? `<br>${canceladas} lote(s) cancelado(s) ficam fora da folha.` : ''}
+          ${emCorrecao ? `<br>${emCorrecao} gaiola(s) deste dia ainda em correção na Produção.` : ''}</div>`;
+      }
+      if (bf) bf.classList.toggle('oculto', !!folha);
+
+      const situacaoHTML = folha
+        ? `<span class="carimbo fechada">FECHADA</span><br>${G.esc(folha.fechada_por)} · ${G.fmtDataHora(folha.fechada_em)}`
+        : '<span class="carimbo aberta">ABERTA</span>';
+      const campos = FOLHA.campos({ dataBR: G.fmtData(data), totalGaiolas: String(linhas.length), situacaoHTML });
+      const celula = (l, k) => {
+        if (k === 'quantidade') return G.fmtNum(l.quantidade);
+        if (k === 'destino') return l.origem === 'externa' ? 'Etiqueta azul' : l.destino === 'jatear' ? 'Jatear' : 'Esmaltar';
+        return G.esc(l[k] ?? '—');
+      };
+      const html = `<div class="folha">
+        <div class="folha-cab">
+          <div class="empresa">${FOLHA.empresa}</div>
+          <div class="titulo">${G.esc(FOLHA.titulo)}</div>
+          <div class="doc"><span><b>Doc.:</b> ${G.esc(FOLHA.codigoDoc)}</span><span><b>Revisão:</b> ${G.esc(FOLHA.revisao)}</span><span><b>Data rev.:</b> ${G.esc(FOLHA.dataRevisao)}</span></div>
+        </div>
+        <div class="folha-campos">${campos.map(([k, v]) => `<div><b>${G.esc(k)}</b>${v}</div>`).join('')}</div>
+        ${linhas.length ? `<table class="folha-tab principal">
+          <thead><tr>${FOLHA.colunas.map(([, t, c]) => `<th class="${c || ''}">${t}</th>`).join('')}</tr></thead>
+          <tbody>${linhas.map((l) => `<tr class="${l.origem === 'externa' ? 'externa' : ''}">${FOLHA.colunas.map(([k, , c]) => `<td class="${c || ''}">${celula(l, k)}</td>`).join('')}</tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="4">Total</td><td class="n">${G.fmtNum(bruta + ext)}</td><td colspan="${FOLHA.colunas.length - 5}">${linhas.length} gaiola(s)/lote(s)</td></tr></tfoot>
+        </table>` : '<div class="vazio-folha">Nenhuma gaiola apontada neste dia.</div>'}
+        ${linhas.length ? `<div class="folha-totais">
+          ${tabelaTotais('Totais por peça', 'Cód. / Peça', agrupar(linhas, 'codigo_peca'))}
+          ${tabelaTotais('Totais por cliente', 'Cliente', agrupar(linhas, 'cliente'))}
+          <div class="total-geral">
+            <span>Total geral de peça bruta do dia</span>
+            <span class="grande">${G.fmtNum(bruta)}</span>
+            <span>${internas.length} gaiola(s) da Produção</span>
+            ${externas.length ? `<span style="margin-top:6px">Externas (etiqueta azul): <b>${G.fmtNum(ext)}</b> em ${externas.length} lote(s)</span>` : ''}
+          </div>
+        </div>` : ''}
+        <div class="assinaturas" style="--n:${FOLHA.assinaturas.length}">${FOLHA.assinaturas.map((a) => `<div>${G.esc(a)}</div>`).join('')}</div>
+        <div class="folha-rodape"><span>${G.esc(FOLHA.rodape)}</span><span>Impresso em ${G.fmtDataHora(new Date())}</span></div>
+      </div>`;
+      const alvo = G.$('[data-folha]', app);
+      // Não redesenha se nada mudou (evita piscar com o Realtime); ignora o "Impresso em".
+      const chave = html.replace(/Impresso em [^<]*/, '');
+      if (alvo._chave !== chave) { alvo.innerHTML = html; alvo._chave = chave; }
+
+      const altBox = G.$('[data-alteracoes]', app);
+      const altHtml = folha && alteracoes.length ? `
+        <h2>Alterações depois do fechamento</h2>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Lote</th><th>Campo</th><th>De → Para</th><th>Justificativa</th><th>Quem</th></tr></thead>
+          <tbody>${alteracoes.map((a) => `<tr>
+            <td>${G.fmtDataHora(a.criado_em)}</td><td class="mono">${G.esc(a.lote)}</td><td>${G.esc(G.CAMPOS[a.campo] || a.campo)}</td>
+            <td><s class="muted">${G.esc(a.de ?? '—')}</s> → <strong>${G.esc(a.para ?? '—')}</strong></td>
+            <td>${G.esc(a.justificativa)}</td><td>${G.esc(a.usuario || '—')}</td></tr>`).join('')}</tbody>
+        </table></div>` : folha ? '<p class="muted pequeno nao-imprimir">Nenhuma alteração depois do fechamento.</p>' : '';
+      if (altBox._html !== altHtml) { altBox.innerHTML = altHtml; altBox._html = altHtml; }
+    }
+
+    // ----------------------------------------------------------------
+    // Fechar a folha (PCP / admin)
+    // ----------------------------------------------------------------
+    function fecharFolha() {
+      if (!ultimo || ultimo.folha) return;
+      const { linhas, emCorrecao } = ultimo;
+      const total = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+      G.modal({
+        titulo: `Fechar a folha de ${G.fmtData(data)}`,
+        corpo: `<div class="pilha">
+          <p><strong>${linhas.length}</strong> gaiola(s)/lote(s) · <strong>${G.fmtNum(total)}</strong> peças.</p>
+          ${emCorrecao ? `<div class="aviso atencao">${emCorrecao} gaiola(s) deste dia ainda estão em correção na Produção. A folha guarda os dados como estão agora.</div>` : ''}
+          <div class="aviso info">O fechamento grava a versão oficial da folha. Depois dele, qualquer alteração em lote deste dia exige justificativa e fica registrada.</div>
+          <label class="campo"><span>Observação (opcional)</span><input class="input" data-obs maxlength="300"></label>
+        </div>`,
+        botoes: [
+          { texto: 'Cancelar' },
+          { texto: 'Fechar a folha', classe: 'btn-primario', acao: async (m) => {
+            const r = await G.rpc('gaiola_fechar_folha', { p_data: data, p_obs: G.$('[data-obs]', m.el).value.trim() || null });
+            G.toast(`Folha de ${G.fmtData(data)} fechada: ${r.total_gaiolas} gaiola(s), ${G.fmtNum(r.total_pecas)} peças.`, 'ok', 5000);
+            await carregar(false);
+          } },
+        ],
+      });
+    }
+
+    // ----------------------------------------------------------------
+    // Realtime: a folha aberta acompanha os apontamentos
+    // ----------------------------------------------------------------
+    let timer = null;
+    const agendar = () => { clearTimeout(timer); timer = setTimeout(() => carregar(false), 500); };
+    G.sb.channel('folha')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, agendar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_folhas' }, agendar)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'gaiola_folha_alteracoes' }, agendar)
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(); });
+    setInterval(() => { if (!document.hidden) carregar(false); }, 120000);
+
+    carregar(true);
+  })();
+  </script>
+</body>
+</html>

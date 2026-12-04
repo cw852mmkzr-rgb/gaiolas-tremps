@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Programação · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .controles { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .controles .input { width: auto; min-height: 40px; }
+    .controles .rotulo { font-weight: 700; }
+    .controles .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .colunas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+    .colunas > * { min-width: 0; }
+    @media (max-width: 980px) { .colunas { grid-template-columns: minmax(0, 1fr); } }
+    .card h2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card h2 small { font-size: .8rem; font-weight: 600; color: var(--muted); }
+    .total-patio { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* Editor da programação */
+    .prog-lista { display: grid; gap: 8px; }
+    .prog-linha {
+      display: grid; grid-template-columns: 30px 26px minmax(0, 1.1fr) minmax(0, 1fr) 96px minmax(0, 1fr) auto;
+      gap: 6px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 6px;
+    }
+    .prog-linha.arrastando { box-shadow: var(--sombra-alta); border-color: var(--foco); position: relative; z-index: 2; }
+    .prog-linha.destaque { animation: pisca 1.2s ease-out; }
+    @keyframes pisca { 0% { background: var(--esmaltacao-claro); } 100% { background: #fff; } }
+    .prog-linha .input { min-height: 38px; padding: 6px 8px; font-size: .92rem; }
+    .alca { appearance: none; border: 0; background: none; cursor: grab; color: var(--muted); font-size: 1.1rem; touch-action: none; height: 38px; padding: 0; }
+    .alca:active { cursor: grabbing; }
+    .ordem { font-weight: 800; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+    .acoes-linha { display: flex; gap: 2px; }
+    .acoes-linha .btn { min-height: 38px; width: 36px; padding: 0; }
+    .prog-cab { display: grid; grid-template-columns: 30px 26px minmax(0, 1.1fr) minmax(0, 1fr) 96px minmax(0, 1fr) 114px; gap: 6px; font-size: .72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); padding: 0 7px; }
+    @media (max-width: 700px) {
+      .prog-cab { display: none; }
+      .prog-linha { grid-template-columns: 30px 26px 1fr 90px; }
+      .prog-linha [data-c="cliente"] { grid-column: 3 / 5; grid-row: 2; }
+      .prog-linha [data-c="obs"] { grid-column: 3 / 5; grid-row: 3; }
+      .prog-linha .acoes-linha { grid-column: 1 / 5; grid-row: 4; justify-content: flex-end; }
+    }
+    .rodape-editor { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    .rodape-editor .espaco { flex: 1; }
+    .sujo { color: #b45309; font-weight: 700; font-size: .85rem; }
+    .barra-prog { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 80px; }
+    .barra-prog i { display: block; height: 100%; background: var(--esmaltacao); }
+    .barra-prog i.cheia { background: var(--expedicao); }
+    .versao { border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 10px 12px; }
+    .versao + .versao { margin-top: 8px; }
+    .versao summary { cursor: pointer; font-weight: 700; }
+    .versao ol { margin: 8px 0 0; padding-left: 22px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina"><div class="tela-centro"><span class="carregando"></span></div></main>
+  <datalist id="dl-cli"></datalist>
+  <datalist id="dl-pec"></datalist>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'pcp.html', titulo: 'Programação da esmaltação', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+    const editar = G.temPerfil(eu, 'pcp');   // gerência só vê
+    const PATIO = ['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao'];
+    const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const hoje = G.hojeSP(), amanha = somaDias(hoje, 1);
+    const inteiro = (v) => (/^\s*\d+\s*$/.test(String(v ?? '')) ? parseInt(v, 10) : NaN);
+    let data = amanha, sujo = false, versaoAtual = null, versoes = [], patio = [];
+
+    app.innerHTML = `
+      <div class="controles">
+        <span class="rotulo">Programação para</span>
+        <button class="btn" data-dia="${hoje}">Hoje</button>
+        <button class="btn" data-dia="${amanha}">Amanhã</button>
+        <input class="input" type="date" data-data min="${somaDias(hoje, -60)}">
+      </div>
+      <div class="colunas">
+        <div class="pilha">
+          <div class="card pilha">
+            <h2>Peça bruta no pátio <small data-patio-info></small></h2>
+            <div data-patio><div class="vazio"><span class="carregando"></span></div></div>
+          </div>
+          <div class="card" data-folha-hoje></div>
+        </div>
+        <div class="pilha">
+          <div class="card">
+            <h2><span data-titulo-prog>Programação</span> <small data-versao></small></h2>
+            <div class="aviso atencao oculto" data-outra-versao style="margin:10px 0"></div>
+            ${editar ? '' : '<p class="muted pequeno" style="margin:8px 0">Só o PCP altera a programação.</p>'}
+            <div class="prog-cab" style="margin-top:12px"><span></span><span>#</span><span>Cód. / Peça</span><span>Cliente</span><span>Qtd</span><span>Obs.</span><span></span></div>
+            <div class="prog-lista" data-lista style="margin-top:6px"></div>
+            <div class="vazio oculto" data-vazio>Nenhuma peça programada para este dia.${editar ? ' Use “+ Linha” ou o “+” das peças no pátio.' : ''}</div>
+            <div class="rodape-editor">
+              ${editar ? '<button class="btn" data-add>+ Linha</button>' : ''}
+              <button class="btn btn-fantasma" data-versoes>Versões anteriores</button>
+              <span class="espaco"></span>
+              <span class="sujo oculto" data-sujo>Alterações não salvas</span>
+              ${editar ? '<button class="btn btn-primario" data-salvar>Salvar programação</button>' : ''}
+            </div>
+          </div>
+          <div class="card">
+            <h2>Programado × realizado <small data-pr-info></small></h2>
+            <div data-pr style="margin-top:10px"></div>
+          </div>
+        </div>
+      </div>`;
+    const lista = G.$('[data-lista]', app), inData = G.$('[data-data]', app);
+
+    // ----------------------------------------------------------------
+    // Troca de dia
+    // ----------------------------------------------------------------
+    async function trocarDia(d) {
+      if (d === data && versaoAtual !== null) return;
+      if (sujo && !(await G.confirmar('Há alterações não salvas nesta programação. Trocar de dia e descartar?', { ok: 'Descartar', perigo: true }))) {
+        inData.value = data;
+        return;
+      }
+      data = d;
+      inData.value = d;
+      G.$$('[data-dia]', app).forEach((b) => b.classList.toggle('ativo', b.dataset.dia === d));
+      G.$('[data-titulo-prog]', app).textContent = `Programação de ${G.fmtData(d)}${d === hoje ? ' (hoje)' : d === amanha ? ' (amanhã)' : ''}`;
+      await carregarProgramacao(true);
+      carregarRealizado();
+    }
+    G.$$('[data-dia]', app).forEach((b) => b.addEventListener('click', () => trocarDia(b.dataset.dia)));
+    inData.addEventListener('change', () => inData.value && trocarDia(inData.value));
+    window.addEventListener('beforeunload', (e) => { if (sujo) { e.preventDefault(); e.returnValue = ''; } });
+
+    // ----------------------------------------------------------------
+    // Cadastros (listas com busca)
+    // ----------------------------------------------------------------
+    async function carregarCadastros() {
+      const [clientes, pecas] = await Promise.all([
+        G.q(G.sb.from('gaiola_clientes').select('nome').eq('ativo', true).order('nome')),
+        G.q(G.sb.from('gaiola_pecas').select('codigo, descricao, cliente').eq('ativo', true).order('codigo')),
+      ]);
+      G.$('#dl-cli').innerHTML = clientes.map((c) => `<option value="${G.esc(c.nome)}">`).join('');
+      G.$('#dl-pec').innerHTML = pecas.map((p) => `<option value="${G.esc(p.codigo)}">${G.esc([p.descricao, p.cliente].filter(Boolean).join(' · '))}</option>`).join('');
+      return pecas;
+    }
+    let pecasCad = [];
+
+    // ----------------------------------------------------------------
+    // Peça bruta no pátio
+    // ----------------------------------------------------------------
+    async function carregarPatio() {
+      try {
+        const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, gaiola, cliente, codigo_peca, quantidade, status, aberto_em').in('status', PATIO));
+        const m = new Map();
+        cs.forEach((c) => {
+          const k = c.cliente + '|' + c.codigo_peca;
+          const g = m.get(k) || { cliente: c.cliente, codigo_peca: c.codigo_peca, liberado: 0, jateamento: 0, correcao: 0, gaiolas: 0, desde: c.aberto_em };
+          if (c.status === 'disponivel_esmaltacao') g.liberado += c.quantidade;
+          else if (c.status === 'aguardando_jateamento') g.jateamento += c.quantidade;
+          else g.correcao += c.quantidade;
+          g.gaiolas++;
+          if (c.aberto_em < g.desde) g.desde = c.aberto_em;
+          m.set(k, g);
+        });
+        patio = [...m.values()].sort((a, b) => a.desde.localeCompare(b.desde));
+        const total = patio.reduce((s, g) => s + g.liberado + g.jateamento + g.correcao, 0);
+        G.$('[data-patio-info]', app).textContent = `${cs.length} gaiola(s)`;
+        const html = patio.length ? `
+          <div class="total-patio">${G.fmtNum(total)} <span class="muted pequeno" style="font-weight:600">peças</span></div>
+          <div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>Peça · cliente</th><th class="num">No pátio</th><th class="num">Bloqueado</th>${editar ? '<th></th>' : ''}</tr></thead>
+            <tbody>${patio.map((g, i) => `<tr>
+              <td><strong>${G.esc(g.codigo_peca)}</strong> <span class="muted">· ${G.esc(g.cliente)}</span>
+                <span class="muted pequeno" style="display:block">${g.gaiolas} gaiola(s) · mais antiga ${G.haQuanto(g.desde)}</span></td>
+              <td class="num"><strong style="font-size:1.05rem">${G.fmtNum(g.liberado)}</strong></td>
+              <td class="num pequeno">${g.jateamento || g.correcao ? [
+                g.jateamento ? `${G.fmtNum(g.jateamento)} <span class="muted">jateam.</span>` : '',
+                g.correcao ? `<span style="color:var(--vermelho);font-weight:700">${G.fmtNum(g.correcao)}</span> <span class="muted">correção</span>` : '',
+              ].filter(Boolean).join('<br>') : '<span class="muted">—</span>'}</td>
+              ${editar ? `<td class="acoes"><button class="btn btn-pequeno" data-programar="${i}" title="Pôr na programação" aria-label="Programar ${G.esc(g.codigo_peca)}">+ Programar</button></td>` : ''}
+            </tr>`).join('')}</tbody>
+          </table></div>
+          <p class="muted pequeno">“No pátio” = liberado para esmaltar. “Bloqueado” = aguardando jateamento ou em correção na Produção.</p>`
+          : '<div class="vazio">Nenhuma peça bruta no pátio agora.</div>';
+        const box = G.$('[data-patio]', app);
+        if (box._html !== html) { box.innerHTML = html; box._html = html; }
+      } catch (e) {
+        G.$('[data-patio]', app).innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`;
+      }
+    }
+    G.$('[data-patio]', app).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-programar]');
+      if (!b) return;
+      const g = patio[Number(b.dataset.programar)];
+      const existente = linhas().find((l) => l.codigo_peca.toUpperCase() === g.codigo_peca.toUpperCase() && l.cliente.toUpperCase() === g.cliente.toUpperCase());
+      if (existente) {
+        existente.el.classList.remove('destaque'); void existente.el.offsetWidth; existente.el.classList.add('destaque');
+        existente.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return G.toast(`${g.codigo_peca} já está na programação (linha ${existente.ordem}).`);
+      }
+      const el = novaLinha({ cliente: g.cliente, codigo_peca: g.codigo_peca, quantidade: g.liberado || g.liberado + g.jateamento + g.correcao });
+      el.classList.add('destaque');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      marcarSujo();
+    });
+
+    async function carregarFolhaHoje() {
+      try {
+        const [folha, cs] = await Promise.all([
+          G.q(G.sb.from('gaiola_folhas').select('fechada_por, fechada_em, total_gaiolas, total_pecas').eq('data', hoje).maybeSingle()),
+          G.q(G.sb.from('gaiola_ciclos').select('quantidade, origem').eq('data_apontamento', hoje).neq('status', 'cancelada')),
+        ]);
+        const pecas = cs.filter((c) => c.origem === 'interna').reduce((s, c) => s + c.quantidade, 0);
+        const html = `<h2>Folha de hoje <small>${G.fmtData(hoje)}</small></h2>
+          <p style="margin:8px 0">${folha
+            ? `<span class="selo ok">Fechada</span> por ${G.esc(folha.fechada_por)} às ${G.fmtHora(folha.fechada_em)} — ${folha.total_gaiolas} gaiola(s), ${G.fmtNum(folha.total_pecas)} peças.`
+            : `<span class="selo esmaltacao">Aberta</span> — ${cs.length} gaiola(s)/lote(s), ${G.fmtNum(pecas)} peças brutas até agora.`}</p>
+          <a class="btn" href="folha.html">Abrir a folha</a>`;
+        const box = G.$('[data-folha-hoje]', app);
+        if (box._html !== html) { box.innerHTML = html; box._html = html; }
+      } catch (_) {}
+    }
+
+    // ----------------------------------------------------------------
+    // Editor da programação
+    // ----------------------------------------------------------------
+    function novaLinha(it = {}) {
+      const ro = editar ? '' : 'disabled';
+      const el = G.el(`<div class="prog-linha" data-linha>
+        <button class="alca" type="button" aria-label="Arrastar para reordenar" ${editar ? '' : 'disabled style="visibility:hidden"'}>⋮⋮</button>
+        <span class="ordem"></span>
+        <input class="input" data-c="codigo_peca" list="dl-pec" placeholder="Peça" maxlength="60" autocomplete="off" ${ro}>
+        <input class="input" data-c="cliente" list="dl-cli" placeholder="Cliente" maxlength="120" autocomplete="off" ${ro}>
+        <input class="input num" data-c="quantidade" inputmode="numeric" pattern="[0-9]*" placeholder="Qtd" maxlength="7" ${ro}>
+        <input class="input" data-c="obs" placeholder="Obs." maxlength="200" ${ro}>
+        ${editar ? `<div class="acoes-linha">
+          <button class="btn" type="button" data-sobe aria-label="Subir">↑</button>
+          <button class="btn" type="button" data-desce aria-label="Descer">↓</button>
+          <button class="btn" type="button" data-tira aria-label="Tirar linha">✕</button>
+        </div>` : '<span></span>'}
+      </div>`);
+      ['codigo_peca', 'cliente', 'quantidade', 'obs'].forEach((k) => { G.$(`[data-c="${k}"]`, el).value = it[k] ?? ''; });
+      lista.appendChild(el);
+      numerar();
+      return el;
+    }
+    function numerar() {
+      G.$$('[data-linha]', lista).forEach((l, i) => { G.$('.ordem', l).textContent = i + 1; });
+      G.$('[data-vazio]', app).classList.toggle('oculto', lista.children.length > 0);
+    }
+    function linhas() {
+      return G.$$('[data-linha]', lista).map((el, i) => ({
+        el, ordem: i + 1,
+        codigo_peca: G.$('[data-c="codigo_peca"]', el).value.trim().toUpperCase(),
+        cliente: G.$('[data-c="cliente"]', el).value.trim(),
+        quantidade: G.$('[data-c="quantidade"]', el).value.trim(),
+        obs: G.$('[data-c="obs"]', el).value.trim(),
+      }));
+    }
+    function marcarSujo(v = true) {
+      sujo = v;
+      G.$('[data-sujo]', app).classList.toggle('oculto', !v);
+    }
+    function preencherEditor(itens) {
+      lista.innerHTML = '';
+      itens.forEach((it) => novaLinha(it));
+      numerar();
+      marcarSujo(false);
+    }
+
+    if (editar) {
+      G.$('[data-add]', app).addEventListener('click', () => { const el = novaLinha(); G.$('[data-c="codigo_peca"]', el).focus(); marcarSujo(); });
+      lista.addEventListener('input', () => marcarSujo());
+      lista.addEventListener('change', (e) => {
+        // escolher a peça preenche o cliente do cadastro (se vazio)
+        if (e.target.dataset.c !== 'codigo_peca') return;
+        e.target.value = e.target.value.trim().toUpperCase();
+        const p = pecasCad.find((x) => x.codigo === e.target.value);
+        const cli = G.$('[data-c="cliente"]', e.target.closest('[data-linha]'));
+        if (p && p.cliente && !cli.value.trim()) cli.value = p.cliente;
+      });
+      lista.addEventListener('click', (e) => {
+        const l = e.target.closest('[data-linha]');
+        if (!l) return;
+        if (e.target.closest('[data-tira]')) { l.remove(); numerar(); marcarSujo(); }
+        else if (e.target.closest('[data-sobe]') && l.previousElementSibling) { lista.insertBefore(l, l.previousElementSibling); numerar(); marcarSujo(); }
+        else if (e.target.closest('[data-desce]') && l.nextElementSibling) { lista.insertBefore(l.nextElementSibling, l); numerar(); marcarSujo(); }
+      });
+      // Arrastar para reordenar (mouse e dedo)
+      lista.addEventListener('pointerdown', (e) => {
+        const alca = e.target.closest('.alca');
+        if (!alca) return;
+        e.preventDefault();
+        const linha = alca.closest('[data-linha]');
+        alca.setPointerCapture(e.pointerId);
+        linha.classList.add('arrastando');
+        const mover = (ev) => {
+          let ref = null;
+          for (const s of [...lista.children]) {
+            if (s === linha) continue;
+            const r = s.getBoundingClientRect();
+            if (ev.clientY < r.top + r.height / 2) { ref = s; break; }
+          }
+          if (linha.nextElementSibling !== ref && ref !== linha) { lista.insertBefore(linha, ref); numerar(); marcarSujo(); }
+          // rola a página perto das bordas
+          if (ev.clientY < 60) window.scrollBy(0, -12); else if (ev.clientY > innerHeight - 60) window.scrollBy(0, 12);
+        };
+        const soltar = () => {
+          linha.classList.remove('arrastando');
+          alca.removeEventListener('pointermove', mover);
+          alca.removeEventListener('pointerup', soltar);
+          alca.removeEventListener('pointercancel', soltar);
+        };
+        alca.addEventListener('pointermove', mover);
+        alca.addEventListener('pointerup', soltar);
+        alca.addEventListener('pointercancel', soltar);
+      });
+
+      G.$('[data-salvar]', app).addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        let itens;
+        try {
+          itens = linhas().filter((l) => l.codigo_peca || l.cliente || l.quantidade || l.obs).map((l, i) => {
+            if (!l.codigo_peca) throw new Error(`Linha ${i + 1}: informe a peça.`);
+            if (!l.cliente) throw new Error(`Linha ${i + 1}: informe o cliente.`);
+            const q = inteiro(l.quantidade);
+            if (!(q > 0)) throw new Error(`Linha ${i + 1}: quantidade precisa ser maior que zero.`);
+            return { cliente: l.cliente, codigo_peca: l.codigo_peca, quantidade: q, obs: l.obs || null };
+          });
+        } catch (e) { return G.toast(e.message, 'erro', 5000); }
+        if (!itens.length && !(await G.confirmar(`Salvar a programação de ${G.fmtData(data)} vazia? A Esmaltação fica sem fila.`, { ok: 'Salvar vazia', perigo: true }))) return;
+        btn.disabled = true;
+        const txt = btn.textContent;
+        btn.innerHTML = '<span class="carregando"></span> Salvando…';
+        try {
+          const v = await G.rpc('gaiola_pcp_salvar_programacao', { p_data: data, p_itens: itens });
+          marcarSujo(false);
+          G.toast(`Programação de ${G.fmtData(data)} salva (versão ${v}).`, 'ok');
+          await carregarProgramacao(true);
+          carregarRealizado();
+        } catch (e) {
+          G.toast(e.message, 'erro', 6000);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = txt;
+        }
+      });
+    }
+
+    async function carregarProgramacao(substituirEditor) {
+      const pedida = data;
+      const rows = await G.q(G.sb.from('gaiola_programacao').select('*').eq('data', pedida).order('versao', { ascending: false }).order('ordem'));
+      if (pedida !== data) return;
+      const mapa = new Map();
+      rows.forEach((r) => {
+        const v = mapa.get(r.versao) || { versao: r.versao, ativo: r.ativo, por: r.criado_por, em: r.criado_em, itens: [] };
+        v.itens.push(r);
+        mapa.set(r.versao, v);
+      });
+      versoes = [...mapa.values()].sort((a, b) => b.versao - a.versao);
+      const atual = versoes.find((v) => v.ativo) || null;
+      const novaVersao = atual ? atual.versao : 0;
+      const info = G.$('[data-versao]', app);
+      info.textContent = atual ? `versão ${atual.versao} · ${atual.por} · ${G.fmtDataHora(atual.em)}` : (versoes.length ? 'sem versão ativa' : 'ainda não programada');
+      G.$('[data-versoes]', app).classList.toggle('oculto', versoes.length < 2);
+      const aviso = G.$('[data-outra-versao]', app);
+      if (substituirEditor || !sujo) {
+        preencherEditor(atual ? atual.itens.map((r) => ({ cliente: r.cliente, codigo_peca: r.codigo_peca, quantidade: r.quantidade, obs: r.obs })) : []);
+        aviso.classList.add('oculto');
+      } else if (versaoAtual !== null && novaVersao !== versaoAtual) {
+        aviso.innerHTML = `<strong>Outra versão foi salva</strong> (versão ${novaVersao}, ${G.esc(atual ? atual.por : '')}). Salvar agora cria uma versão nova por cima dela. <button class="btn btn-pequeno" data-recarregar>Ver a versão nova</button>`;
+        aviso.classList.remove('oculto');
+        G.$('[data-recarregar]', aviso).addEventListener('click', async () => {
+          if (await G.confirmar('Descartar as suas alterações e carregar a versão salva?', { ok: 'Carregar', perigo: true })) carregarProgramacao(true);
+        });
+      }
+      versaoAtual = novaVersao;
+    }
+
+    G.$('[data-versoes]', app).addEventListener('click', () => {
+      const corpo = G.el(`<div>${versoes.map((v) => `
+        <details class="versao" ${v.ativo ? 'open' : ''}>
+          <summary>Versão ${v.versao}${v.ativo ? ' (atual)' : ''} — ${G.esc(v.por)}, ${G.fmtDataHora(v.em)}</summary>
+          ${v.itens.length ? `<ol>${v.itens.map((i) => `<li><strong>${G.esc(i.codigo_peca)}</strong> · ${G.esc(i.cliente)} · ${G.fmtNum(i.quantidade)}${i.obs ? ` <span class="muted">(${G.esc(i.obs)})</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted pequeno">Vazia.</p>'}
+          ${editar && !v.ativo ? `<button class="btn btn-pequeno" data-usar="${v.versao}" style="margin-top:8px">Usar como base</button>` : ''}
+        </details>`).join('')}</div>`);
+      const m = G.modal({ titulo: `Versões de ${G.fmtData(data)}`, corpo, botoes: [{ texto: 'Fechar' }] });
+      corpo.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-usar]');
+        if (!b) return;
+        const v = versoes.find((x) => x.versao === Number(b.dataset.usar));
+        preencherEditor(v.itens.map((r) => ({ cliente: r.cliente, codigo_peca: r.codigo_peca, quantidade: r.quantidade, obs: r.obs })));
+        marcarSujo();
+        m.fechar();
+        G.toast(`Versão ${v.versao} copiada para o editor. Salve para valer.`);
+      });
+    });
+
+    // ----------------------------------------------------------------
+    // Programado × realizado (realizado = lotes que iniciaram a esmaltação no dia)
+    // ----------------------------------------------------------------
+    async function carregarRealizado() {
+      const pedida = data;
+      try {
+        const st = await G.q(G.sb.from('gaiola_programacao_status').select('*').eq('data', pedida).order('ordem'));
+        if (pedida !== data) return;
+        const prog = st.reduce((s, r) => s + r.programado, 0), real = st.reduce((s, r) => s + r.realizado, 0);
+        G.$('[data-pr-info]', app).textContent = st.length ? `${G.fmtNum(real)} de ${G.fmtNum(prog)} (${prog ? Math.round((real / prog) * 100) : 0}%)` : '';
+        const html = st.length ? `<div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>#</th><th>Peça</th><th>Cliente</th><th class="num">Programado</th><th class="num">Realizado</th><th style="width:28%"></th></tr></thead>
+            <tbody>${st.map((r) => {
+              const pct = r.programado ? Math.min(100, Math.round((r.realizado / r.programado) * 100)) : 0;
+              return `<tr><td>${r.ordem}</td><td><strong>${G.esc(r.codigo_peca)}</strong></td><td>${G.esc(r.cliente)}</td>
+                <td class="num">${G.fmtNum(r.programado)}</td><td class="num"><strong>${G.fmtNum(r.realizado)}</strong></td>
+                <td><div class="barra-prog"><i class="${pct >= 100 ? 'cheia' : ''}" style="width:${pct}%"></i></div></td></tr>`;
+            }).join('')}</tbody></table></div>
+            ${pedida > hoje ? '<p class="muted pequeno">Dia futuro: o realizado começa a contar quando a Esmaltação iniciar as gaiolas nesse dia.</p>' : ''}`
+          : '<div class="vazio">Sem programação salva para este dia.</div>';
+        const box = G.$('[data-pr]', app);
+        if (box._html !== html) { box.innerHTML = html; box._html = html; }
+      } catch (e) {
+        G.$('[data-pr]', app).innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`;
+      }
+    }
+
+    // ----------------------------------------------------------------
+    // Início + Realtime
+    // ----------------------------------------------------------------
+    try { pecasCad = await carregarCadastros(); } catch (_) {}
+    carregarPatio();
+    carregarFolhaHoje();
+    trocarDia(amanha);
+
+    let t1 = null, t2 = null;
+    const mudouCiclo = () => { clearTimeout(t1); t1 = setTimeout(() => { carregarPatio(); carregarRealizado(); carregarFolhaHoje(); }, 500); };
+    const mudouProg = () => { clearTimeout(t2); t2 = setTimeout(() => { carregarProgramacao(false); carregarRealizado(); }, 500); };
+    G.sb.channel('pcp')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, mudouCiclo)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_folhas' }, mudouCiclo)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_programacao' }, mudouProg)
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { mudouCiclo(); mudouProg(); } });
+    setInterval(() => { if (!document.hidden) mudouCiclo(); }, 120000);
+  })();
+  </script>
+</body>
+</html>

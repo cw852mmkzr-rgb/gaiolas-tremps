@@ -1,9 +1,9 @@
 /* Service worker — Gaiolas Tremps
    Só faz cache dos arquivos ESTÁTICOS do próprio site.
    NUNCA faz cache das chamadas ao Supabase (nem de nada fora deste domínio). */
-const VERSAO = 'gaiolas-v2';
+const VERSAO = 'gaiolas-v3';
 const ESTATICOS = [
-  './', 'index.html', 'admin.html', 'shared.js', 'shared.css', 'celular.js', 'manifest.json',
+  './', 'index.html', 'admin.html', 'folha.html', 'pcp.html', 'shared.js', 'shared.css', 'celular.js', 'manifest.json',
   'icones/icone.svg', 'icones/icone-192.png', 'icones/icone-512.png',
 ];
 

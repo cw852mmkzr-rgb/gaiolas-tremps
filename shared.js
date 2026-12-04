@@ -380,8 +380,8 @@
   // ------------------------------------------------------------------
   G.PAGINAS = [
     { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: false },
-    { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: false },
-    { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: true },
+    { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: false },
     { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: false },
     { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: false },

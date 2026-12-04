@@ -15,7 +15,8 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 | `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=ART-0001`) |
 | `/admin.html` | Admin | Usuários, celulares, tags e cadastros |
 | `/gerencia.html`, `/telao.html` | Gerência | Painel e telão *(fase 4)* |
-| `/folha.html`, `/pcp.html` | PCP | Folha do dia e programação *(fase 3)* |
+| `/folha.html` | PCP (Gerência só vê) | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
+| `/pcp.html` | PCP (Gerência só vê) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado |
 | `/historico.html`, `/perdas.html`, `/relatorios.html` | PCP e Gerência | *(fase 5)* |
 
 ## Primeiro acesso
@@ -59,6 +60,11 @@ A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correç
 
 Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso só aparece com a resposta do banco.
 Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser registrado com ela.
+
+## Folha do PCP e programação
+- **Folha do dia:** montada sozinha com os lotes do dia (cancelados ficam de fora). O botão **Fechar a folha** grava a versão oficial. Depois disso, qualquer mudança num lote daquele dia exige justificativa e aparece embaixo da folha. **Imprimir / PDF** usa o layout oficial (A4 deitado).
+  O layout fica no bloco `FOLHA` no topo de `folha.html` (código do documento, revisão, colunas e assinaturas): é só ajustar quando chegar a foto do modelo de papel.
+- **Programação:** escolha o dia (padrão: amanhã), monte a fila (arraste ou use ↑ ↓, ou o "+ Programar" das peças no pátio) e salve. Cada salvamento é uma nova versão e as anteriores ficam guardadas. A Esmaltação vê a fila do dia no celular. "Realizado" conta as gaiolas que **iniciaram a esmaltação** naquele dia.
 
 ## Celular sem NFC / tag falhou
 Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
