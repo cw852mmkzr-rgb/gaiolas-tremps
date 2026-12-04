@@ -54,6 +54,9 @@
       { id: 'celulares', nome: 'Celulares' },
       { id: 'tags', nome: 'Tags' },
       { id: 'cadastros', nome: 'Cadastros' },
+      { id: 'alertas', nome: 'Alertas' },
+      { id: 'sobras', nome: 'Sobras' },
+      { id: 'lotes', nome: 'Lotes' },
     ];
 
     app.innerHTML = `
@@ -70,7 +73,7 @@
         carregadas[id] = true;
         const sec = G.$(`[data-secao="${id}"]`, app);
         sec.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
-        try { await ({ usuarios: abaUsuarios, celulares: abaCelulares, tags: abaTags, cadastros: abaCadastros })[id](sec); }
+        try { await ({ usuarios: abaUsuarios, celulares: abaCelulares, tags: abaTags, cadastros: abaCadastros, alertas: abaAlertas, sobras: abaSobras, lotes: abaLotes })[id](sec); }
         catch (e) { carregadas[id] = false; sec.innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`; }
       }
     }
@@ -830,6 +833,253 @@
           } },
         ],
       });
+    }
+
+    // =================================================================
+    // ALERTAS E RESUMOS (fase 6)
+    // =================================================================
+    const TIPOS_ALERTA = {
+      falta_lote: 'Falta acima do limite num lote', falta_pendente: 'Falta sem justificar', parado: 'Lote parado na mesma etapa',
+      recusa: 'Recusa da Esmaltação', a_mais: 'Chegou peça a mais', resumo_diario: 'Resumo do dia', resumo_semanal: 'Resumo da semana',
+    };
+    const STATUS_ALERTA = {
+      pendente: ['Pendente', 'esmaltacao'], enviado: ['Enviado', 'ok'], sem_canal: ['Só registrado', 'cinza'],
+      sem_movimento: ['Sem movimento', 'cinza'], erro: ['Erro', 'vermelho'],
+    };
+    const LIMITES = [
+      ['perda_pct_lote', 'Falta num lote acima de (%)'], ['perda_pct_dia', 'Perda do dia acima de (%)'],
+      ['justificativa_pendente_horas', 'Falta sem justificar há mais de (horas)'], ['parada_etapa_horas', 'Lote parado na mesma etapa há mais de (horas)'],
+      ['sobra_parada_dias', 'Sobra parada no estoque há mais de (dias)'], ['telao_troca_segundos', 'Telão: tempo de cada página (segundos)'],
+    ];
+    // "11 96326-2732" → "5511963262732"
+    const fonesDe = (txt) => [...new Set(String(txt || '').split(/[\n,;]+/).map((f) => f.replace(/\D/g, '')).filter(Boolean).map((f) => (f.length <= 11 ? '55' + f : f)))];
+    const textoWhats = (t) => G.esc(t).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
+    const modalTexto = (titulo, texto, extra = '') => G.modal({
+      titulo, largo: true,
+      corpo: `<div style="white-space:pre-wrap;line-height:1.55">${textoWhats(texto)}</div>${extra}`,
+      botoes: [{ texto: 'Fechar', classe: 'btn-primario' }],
+    });
+
+    async function abaAlertas(sec) {
+      const [ps, ult] = await Promise.all([
+        G.q(G.sb.from('gaiola_parametros').select('chave, valor')),
+        G.q(G.sb.from('gaiola_alertas').select('*').order('criado_em', { ascending: false }).limit(100)),
+      ]);
+      const P = Object.fromEntries(ps.map((p) => [p.chave, p.valor]));
+      const al = P.alertas || {}, res = P.envio_resumo || {}, ativos = al.ativos || {};
+      const ligado = al.canal === 'whatsapp';
+      sec.innerHTML = `
+        <div class="aviso ${ligado ? 'ok' : 'atencao'}" style="margin-bottom:14px">${ligado
+          ? '<strong>Envio ligado:</strong> alertas e resumos saem pelo WhatsApp do MR.ROBOT para os números abaixo.'
+          : '<strong>Envio desligado.</strong> Os alertas são detectados a cada 15 minutos e ficam registrados no fim desta página, mas nada é enviado. Ligue quando escolher o canal.'}</div>
+        <div class="grade-2">
+          <div class="card pilha">
+            <h2>Envio</h2>
+            <div class="campo"><span>Canal</span><div class="checks">
+              <label class="check"><input type="radio" name="canal" value="desligado" ${ligado ? '' : 'checked'}> Desligado</label>
+              <label class="check"><input type="radio" name="canal" value="whatsapp" ${ligado ? 'checked' : ''}> WhatsApp (MR.ROBOT)</label>
+            </div></div>
+            <label class="campo"><span>Números que recebem os alertas</span>
+              <textarea class="input" data-f="fones_alerta" style="min-height:70px;font-family:inherit">${G.esc((al.whatsapp || []).join('\n'))}</textarea>
+              <small>Um por linha, com DDD (ex.: 11 96326-2732).</small></label>
+            <label class="campo"><span>Números que recebem os resumos</span>
+              <textarea class="input" data-f="fones_resumo" style="min-height:70px;font-family:inherit">${G.esc((res.whatsapp || []).join('\n'))}</textarea></label>
+            <div class="grade-2">
+              <label class="campo"><span><input type="checkbox" data-f="diario" ${res.diario !== false ? 'checked' : ''}> Resumo do dia às</span>
+                <input class="input" type="time" data-f="hora_diario" value="${G.esc(res.hora_diario || '18:00')}"></label>
+              <label class="campo" style="margin-top:0"><span><input type="checkbox" data-f="semanal" ${res.semanal !== false ? 'checked' : ''}> Resumo da semana (segunda) às</span>
+                <input class="input" type="time" data-f="hora_semanal" value="${G.esc(al.hora_semanal || '08:00')}"></label>
+            </div>
+            <div class="grade-2">
+              <label class="campo"><span>Silêncio das</span><input class="input" type="time" data-f="silencio_inicio" value="${G.esc(al.silencio_inicio || '22:00')}"></label>
+              <label class="campo" style="margin-top:0"><span>até</span><input class="input" type="time" data-f="silencio_fim" value="${G.esc(al.silencio_fim || '06:00')}"></label>
+            </div>
+            <small class="muted">No silêncio os alertas esperam e saem quando ele acaba. O resumo só é enviado em dia com movimento.</small>
+          </div>
+          <div class="pilha">
+            <div class="card pilha"><h2>Alertas ligados</h2>
+              <div class="checks" style="flex-direction:column;align-items:flex-start">${['falta_lote', 'falta_pendente', 'parado', 'recusa', 'a_mais']
+                .map((k) => `<label class="check"><input type="checkbox" data-ativo="${k}" ${ativos[k] !== false ? 'checked' : ''}> ${TIPOS_ALERTA[k]}</label>`).join('')}</div>
+              <small class="muted">Falta sem justificar e lote parado repetem 1 vez por dia enquanto continuarem.</small>
+            </div>
+            <div class="card pilha"><h2>Limites</h2>${LIMITES.map(([k, t]) => `<label class="campo"><span>${t}</span><input class="input num" type="number" min="0" step="any" data-lim="${k}" value="${G.esc(P[k] ?? '')}"></label>`).join('')}</div>
+          </div>
+        </div>
+        <div class="linha-entre" style="margin-top:14px">
+          <div class="linha"><button class="btn" data-previa="diario">Prévia do resumo de hoje</button><button class="btn" data-previa="semanal">Prévia da semana passada</button></div>
+          <button class="btn btn-primario" data-salvar>Salvar configuração</button>
+        </div>
+        <h2 style="margin:24px 0 8px">Últimos alertas e resumos</h2>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Tipo</th><th>Mensagem</th><th>Situação</th></tr></thead>
+          <tbody>${ult.length ? ult.map((a) => {
+            const st = STATUS_ALERTA[a.status] || [a.status, 'cinza'];
+            return `<tr data-alerta="${a.id}" style="cursor:pointer"><td>${G.fmtDataHora(a.criado_em)}</td><td>${G.esc(TIPOS_ALERTA[a.tipo] || a.tipo)}</td>
+              <td class="pequeno">${G.esc(String(a.mensagem).split('\n').slice(1, 3).join(' · ').replace(/\*/g, '') || a.mensagem)}</td>
+              <td><span class="selo ${st[1]}">${st[0]}</span>${a.erro ? `<span class="sub">${G.esc(a.erro)}</span>` : ''}</td></tr>`;
+          }).join('') : '<tr><td colspan="4" class="vazio">Nenhum alerta ainda.</td></tr>'}</tbody></table></div>`;
+
+      sec.onclick = async (e) => {
+        const bp = e.target.closest('[data-previa]');
+        if (bp) {
+          const m = G.modal({ titulo: bp.dataset.previa === 'semanal' ? 'Prévia do resumo da semana passada' : 'Prévia do resumo de hoje', largo: true,
+            corpo: '<div class="vazio"><span class="carregando"></span> Montando o resumo e pedindo a análise da IA…</div>', botoes: [{ texto: 'Fechar', classe: 'btn-primario' }] });
+          try {
+            const r = await G.funcao('gaiolas-resumo', { tipo: bp.dataset.previa, previa: true });
+            m.corpo.innerHTML = `<div style="white-space:pre-wrap;line-height:1.55">${textoWhats(r.texto || '')}</div>
+              <p class="muted pequeno" style="margin-top:12px">Prévia: nada foi enviado.${r.ia ? '' : ' Sem análise da IA (sem movimento no período ou a IA não respondeu).'}</p>`;
+          } catch (er) { m.corpo.innerHTML = `<div class="aviso erro">${G.esc(er.message)}</div>`; }
+          return;
+        }
+        const tr = e.target.closest('[data-alerta]');
+        if (tr) {
+          const a = ult.find((x) => String(x.id) === tr.dataset.alerta);
+          const st = STATUS_ALERTA[a.status] || [a.status];
+          modalTexto(TIPOS_ALERTA[a.tipo] || a.tipo, a.mensagem,
+            `<p class="muted pequeno" style="margin-top:12px">${st[0]} · ${G.fmtDataHora(a.criado_em)}${a.destinos ? ' · para ' + a.destinos.join(', ') : ''}${a.erro ? ' · ' + G.esc(a.erro) : ''}</p>
+             ${a.ciclo_id ? `<a class="btn btn-pequeno" href="historico.html?ciclo=${a.ciclo_id}" style="margin-top:8px">Abrir o histórico do lote</a>` : ''}`);
+        }
+      };
+
+      G.$('[data-salvar]', sec).addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const val = (k) => G.$(`[data-f="${k}"]`, sec);
+        try {
+          const canal = G.$('input[name=canal]:checked', sec).value;
+          const fa = fonesDe(val('fones_alerta').value), fr = fonesDe(val('fones_resumo').value);
+          const ruim = [...fa, ...fr].find((f) => f.length < 12 || f.length > 13);
+          if (ruim) throw new Error(`Número inválido: ${ruim}. Use DDD + número (ex.: 11 96326-2732).`);
+          if (canal === 'whatsapp' && !fa.length && !fr.length) throw new Error('Para ligar o WhatsApp, cadastre pelo menos um número.');
+          for (const [k, t] of LIMITES) {
+            const v = G.$(`[data-lim="${k}"]`, sec).value;
+            if (v === '' || !(Number(v) >= 0)) throw new Error(`Preencha "${t}".`);
+          }
+          if (canal === 'whatsapp' && !ligado &&
+              !(await G.confirmar('Ligar o envio pelo WhatsApp? A partir de agora os alertas e resumos das gaiolas vão para os números cadastrados.', { titulo: 'Ligar o envio', ok: 'Ligar' }))) return;
+          btn.disabled = true;
+          const novoAl = {
+            ...al, canal, whatsapp: fa,
+            ativos: Object.fromEntries(G.$$('[data-ativo]', sec).map((c) => [c.dataset.ativo, c.checked])),
+            silencio_inicio: val('silencio_inicio').value || '22:00', silencio_fim: val('silencio_fim').value || '06:00',
+            hora_semanal: val('hora_semanal').value || '08:00',
+          };
+          const novoRes = { ...res, whatsapp: fr, diario: val('diario').checked, semanal: val('semanal').checked, hora_diario: val('hora_diario').value || '18:00' };
+          await G.rpc('gaiola_salvar_parametro', { p_chave: 'alertas', p_valor: novoAl });
+          await G.rpc('gaiola_salvar_parametro', { p_chave: 'envio_resumo', p_valor: novoRes });
+          for (const [k] of LIMITES) {
+            const v = Number(G.$(`[data-lim="${k}"]`, sec).value);
+            if (v !== Number(P[k])) await G.rpc('gaiola_salvar_parametro', { p_chave: k, p_valor: v });
+          }
+          G.toast('Configuração salva.', 'ok');
+          await abaAlertas(sec);
+        } catch (er) {
+          G.toast(er.message, 'erro', 6000);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    // =================================================================
+    // ESTOQUE DE SOBRAS
+    // =================================================================
+    async function abaSobras(sec) {
+      const [saldo, movs] = await Promise.all([
+        G.q(G.sb.from('gaiola_estoque_saldo').select('*').order('codigo_peca')),
+        G.q(G.sb.from('gaiola_estoque_mov').select('*').order('criado_em', { ascending: false }).limit(60)),
+      ]);
+      if (!D.clientes.length || !D.pecas.length) { try { await Promise.all([carregarCad('clientes'), carregarCad('pecas')]); } catch (_) {} }
+      const hoje = G.hojeSP();
+      const diasDesde = (ts) => (ts ? G.diasEntre(new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(ts)), hoje) : 0);
+      const TIPO = { sobra: 'Entrou (sobra)', uso: 'Saiu (usada)', ajuste: 'Ajuste' };
+      sec.innerHTML = `
+        <div class="barra"><p class="muted" style="flex:1">Sobra de embalagem esperando um novo lote da mesma peça. <strong>Não é perda.</strong> Todo ajuste fica registrado com motivo.</p>
+          <button class="btn btn-primario" data-ajuste>+ Ajuste manual</button></div>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Peça</th><th>Cliente</th><th class="num">Saldo</th><th>Parada há</th><th>Última movimentação</th><th></th></tr></thead>
+          <tbody>${saldo.length ? saldo.map((s, i) => `<tr><td><strong>${G.esc(s.codigo_peca)}</strong></td><td>${G.esc(s.cliente)}</td><td class="num"><strong>${G.fmtNum(s.saldo)}</strong></td>
+            <td>${diasDesde(s.parado_desde)} dia(s)</td><td>${G.fmtDataHora(s.ultima_mov)}</td>
+            <td class="acoes"><button class="btn btn-pequeno" data-ajuste="${i}">Ajustar</button></td></tr>`).join('') : '<tr><td colspan="6" class="vazio">Sem sobras no estoque.</td></tr>'}</tbody></table></div>
+        <h2 style="margin:22px 0 8px">Últimas movimentações</h2>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Peça</th><th>Cliente</th><th>Tipo</th><th class="num">Qtd</th><th>Motivo</th><th>Quem</th></tr></thead>
+          <tbody>${movs.length ? movs.map((m) => `<tr><td>${G.fmtDataHora(m.criado_em)}</td><td>${G.esc(m.codigo_peca)}</td><td>${G.esc(m.cliente)}</td><td>${TIPO[m.tipo] || m.tipo}</td>
+            <td class="num">${m.quantidade > 0 ? '+' : ''}${G.fmtNum(m.quantidade)}</td><td>${G.esc(m.motivo || '—')}</td><td>${G.esc(m.responsavel)}</td></tr>`).join('') : '<tr><td colspan="7" class="vazio">Nenhuma movimentação.</td></tr>'}</tbody></table></div>`;
+      sec.onclick = (e) => {
+        const b = e.target.closest('[data-ajuste]');
+        if (!b) return;
+        const s = b.dataset.ajuste === '' ? null : saldo[Number(b.dataset.ajuste)];
+        const corpo = G.el(`<div class="pilha">
+          <div class="grade-2">
+            <label class="campo"><span>Cliente</span><input class="input" data-f="cliente" list="dl-clientes" value="${G.esc(s ? s.cliente : '')}" ${s ? 'disabled' : ''}></label>
+            <label class="campo" style="margin-top:0"><span>Peça</span><input class="input" data-f="peca" list="dl-pecas" value="${G.esc(s ? s.codigo_peca : '')}" ${s ? 'disabled' : ''}></label>
+          </div>
+          ${s ? `<p>Saldo atual: <strong>${G.fmtNum(s.saldo)}</strong> peças.</p>` : ''}
+          <label class="campo"><span>Quantidade (+ entra, − sai)</span><input class="input num" type="number" step="1" data-f="qtd" placeholder="Ex.: -10 ou 25"></label>
+          <label class="campo"><span>Motivo (obrigatório)</span><input class="input" data-f="motivo" maxlength="200" placeholder="Ex.: contagem do estoque, peças danificadas"></label>
+        </div>`);
+        G.modal({
+          titulo: s ? `Ajustar ${s.codigo_peca} · ${s.cliente}` : 'Ajuste manual do estoque',
+          corpo,
+          botoes: [{ texto: 'Cancelar' }, { texto: 'Registrar ajuste', classe: 'btn-primario', acao: async () => {
+            const v = (k) => G.$(`[data-f="${k}"]`, corpo).value.trim();
+            const qtd = parseInt(v('qtd'), 10);
+            if (!v('cliente') || !v('peca')) throw new Error('Informe cliente e peça.');
+            if (!qtd) throw new Error('Informe uma quantidade diferente de zero.');
+            if (!v('motivo')) throw new Error('Informe o motivo.');
+            await G.rpc('gaiola_ajustar_estoque', { p_cliente: v('cliente'), p_codigo_peca: v('peca').toUpperCase(), p_quantidade: qtd, p_motivo: v('motivo') });
+            G.toast('Ajuste registrado.', 'ok');
+            await abaSobras(sec);
+          } }],
+        });
+      };
+    }
+
+    // =================================================================
+    // LOTES (cancelar antes da Expedição)
+    // =================================================================
+    async function abaLotes(sec) {
+      const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
+        .in('status', ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem'])
+        .order('aberto_em', { ascending: false }));
+      sec.innerHTML = `
+        <div class="barra"><input class="input" type="search" placeholder="Buscar lote, gaiola, peça ou cliente" data-busca>
+          <span class="muted pequeno" style="flex:1">Só dá para cancelar antes da Expedição registrar. O lote fica no histórico como Cancelado, com o motivo, e a tag fica disponível.</span></div>
+        <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Lote</th><th>Aberto</th><th>Cliente</th><th>Peça</th><th class="num">Qtd</th><th>Situação</th><th></th></tr></thead><tbody></tbody></table></div>`;
+      const busca = G.$('[data-busca]', sec);
+      const desenhar = () => {
+        const t = busca.value.trim().toUpperCase();
+        const ls = cs.filter((c) => !t || [c.codigo, c.gaiola, c.codigo_peca, c.cliente].join(' ').toUpperCase().includes(t));
+        G.$('tbody', sec).innerHTML = ls.length ? ls.map((c) => `<tr>
+          <td class="mono"><strong>${G.esc(c.codigo)}</strong>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</td>
+          <td>${G.fmtDataHora(c.aberto_em)}<span class="sub">${G.esc(c.producao_por || c.esmaltacao_por || '')}</span></td>
+          <td>${G.esc(c.cliente)}</td><td>${G.esc(c.codigo_peca)}</td><td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td>
+          <td class="acoes"><a class="btn btn-pequeno" href="historico.html?ciclo=${c.id}">Histórico</a> <button class="btn btn-pequeno btn-perigo" data-cancelar="${c.id}">Cancelar</button></td></tr>`).join('')
+          : `<tr><td colspan="7" class="vazio">${cs.length ? 'Nada encontrado.' : 'Nenhum lote aberto antes da Expedição.'}</td></tr>`;
+      };
+      busca.addEventListener('input', desenhar);
+      desenhar();
+      sec.onclick = (e) => {
+        const b = e.target.closest('[data-cancelar]');
+        if (!b) return;
+        const c = cs.find((x) => x.id === b.dataset.cancelar);
+        const corpo = G.el(`<div class="pilha">
+          <p><strong class="mono">${G.esc(c.codigo)}</strong> · ${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)} · ${G.fmtNum(c.quantidade)} pç · ${G.esc(G.statusInfo(c.status).nome)}</p>
+          <div class="aviso atencao">Cancelar não apaga: o lote continua no histórico como <strong>Cancelado</strong>, sai da folha e das pendências${c.gaiola ? `, e a tag ${G.esc(c.gaiola)} fica disponível` : ''}. Não dá para desfazer.</div>
+          <label class="campo"><span>Motivo (obrigatório)</span><input class="input" data-motivo maxlength="200" placeholder="Ex.: apontado em duplicidade"></label>
+        </div>`);
+        G.modal({
+          titulo: 'Cancelar lote',
+          corpo,
+          botoes: [{ texto: 'Voltar' }, { texto: 'Cancelar o lote', classe: 'btn-perigo', acao: async () => {
+            const motivo = G.$('[data-motivo]', corpo).value.trim();
+            if (!motivo) throw new Error('Informe o motivo.');
+            await G.rpc('gaiola_cancelar_ciclo', { p_ciclo: c.id, p_motivo: motivo });
+            G.toast(`Lote ${c.codigo} cancelado.`, 'ok');
+            await abaLotes(sec);
+          } }],
+        });
+      };
     }
 
     mostrarAba(location.hash.slice(1));

@@ -13,7 +13,7 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 | Página | Para quem | O que faz |
 |---|---|---|
 | `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=ART-0001`) |
-| `/admin.html` | Admin | Usuários, celulares, tags e cadastros |
+| `/admin.html` | Admin | Usuários, celulares, tags, cadastros, alertas, estoque de sobras e cancelamento de lotes |
 | `/gerencia.html` | Gerência e PCP | Painel geral: relógio, números do dia, funil. Numa TV fixa use `/gerencia.html?tv=1` (não sai por inatividade) |
 | `/telao.html` | TV da Expedição (usuário Gerência) | Alterna "ao vivo" e "histórico do dia" a cada `telao_troca_segundos`. Nunca sai sozinho; para trocar de usuário, toque duas vezes no relógio |
 | `/folha.html` | PCP (Gerência só vê) | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
@@ -68,6 +68,19 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 - **Folha do dia:** montada sozinha com os lotes do dia (cancelados ficam de fora). O botão **Fechar a folha** grava a versão oficial. Depois disso, qualquer mudança num lote daquele dia exige justificativa e aparece embaixo da folha. **Imprimir / PDF** usa o layout oficial (A4 deitado).
   O layout fica no bloco `FOLHA` no topo de `folha.html` (código do documento, revisão, colunas e assinaturas): é só ajustar quando chegar a foto do modelo de papel.
 - **Programação:** escolha o dia (padrão: amanhã), monte a fila (arraste ou use ↑ ↓, ou o "+ Programar" das peças no pátio) e salve. Cada salvamento é uma nova versão e as anteriores ficam guardadas. A Esmaltação vê a fila do dia no celular. "Realizado" conta as gaiolas que **iniciaram a esmaltação** naquele dia.
+
+## Alertas e resumos automáticos (fase 6)
+- A cada 15 min o banco confere os alertas (job `gaiolas_cron`, extensão `pg_cron`):
+  - falta acima do limite num lote;
+  - falta sem justificar;
+  - lote parado na mesma etapa;
+  - recusa da Esmaltação;
+  - chegou peça a mais.
+- Cada alerta é registrado **uma vez** em `gaiola_alertas`. Falta sem justificar e lote parado repetem 1 vez por dia enquanto continuarem.
+- **Resumo do dia** (hora em Admin › Alertas) e **da semana** (segunda): números do banco (`_gaiola_resumo_dados`) + um parágrafo da IA (`ia-fabrica` da Tremps), montados pela Edge Function `gaiolas-resumo`. Só sai em dia com movimento.
+- **Envio:** pelo MR.ROBOT (`whatsapp-bot` da Tremps). Começa **desligado**: tudo fica só registrado em Admin › Alertas até o canal ser ligado lá. Das 22:00 às 06:00 (ajustável) os alertas esperam.
+- Admin › Alertas: canal, números, horários, alertas ligados, limites, **prévia** do resumo (não envia nada) e a lista dos últimos alertas.
+- SQL em `sql/fase6_alertas.sql`; a Edge Function em `supabase/functions/gaiolas-resumo/`. O token interno do agendador fica no Vault do Supabase (nunca no repositório).
 
 ## Celular sem NFC / tag falhou
 Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
