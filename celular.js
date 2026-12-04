@@ -114,6 +114,19 @@
     }
     desenharCab(eu);
     window.scrollTo(0, 0);
+    if (eu && G.token()) iniciarAlarmes();
+
+    // Abriu pela notificação do alarme: conta como "Vi"
+    if (p.get('alarme')) {
+      const idAlarme = Number(p.get('alarme'));
+      const q = new URLSearchParams(location.search);
+      q.delete('alarme');
+      history.replaceState(null, '', q.toString() ? '?' + q : location.pathname);
+      if (eu && G.token() && idAlarme) {
+        G.rpc('gaiola_alarme_visto', { p_token: G.token(), p_id: idAlarme })
+          .then(() => { G.toast('Alarme marcado como visto.', 'ok'); verificarAlarmes(); }, () => {});
+      }
+    }
 
     if (p.has('g') || p.has('ciclo')) return telaLote({ gaiola: p.get('g'), ciclo: p.get('ciclo') }, eu);
     if (!eu) return telaEntrar();
@@ -330,6 +343,7 @@
     app.innerHTML = `
       <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)} · ${G.esc(eu.nome)}</div></div>
       <div class="pagina-estreita">
+        <div data-alarmes-card></div>
         <div data-alertas></div>
         <button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>
         ${s === 'esmaltacao' ? '<button class="btn btn-grande" data-etiqueta style="margin-top:10px">Registrar etiqueta azul</button>' : ''}
@@ -338,6 +352,7 @@
         <div data-lista></div>
         <div class="lista-vazia oculto" data-vazio>Nada esperando neste setor agora.</div>
         <div class="aviso erro oculto" data-erro-pend style="margin-top:12px"></div>
+        ${s !== 'producao' ? '<div data-enviados-box class="oculto"><div class="titulo-secao"><span>Avisos que este setor mandou hoje</span></div><div data-enviados></div></div>' : ''}
         ${linksPaginas}
       </div>`;
     G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
@@ -346,8 +361,169 @@
     C.tela = 'inicio';
     C.conhecidos = null;
     C.ultimaPend = null;
+    cardAlarmes(G.$('[data-alarmes-card]', app), s);
     await carregarPendencias();
+    carregarEnviados(s);
     ligarRealtime();
+  }
+
+  // =================================================================
+  // ALARMES ENTRE SETORES
+  //   Recusa -> Produção · Falta -> Esmaltação. Toca até alguém tocar em "Vi".
+  // =================================================================
+  const A = { ligado: false, aberto: null, el: null, timer: null, lista: [] };
+
+  function iniciarAlarmes() {
+    if (A.ligado) return;
+    A.ligado = true;
+    G.sb.channel('gaiolas-alarmes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_alarmes' }, () => {
+        verificarAlarmes();
+        if (C.tela === 'inicio') { const d = G.dispositivo(); if (d) carregarEnviados(d.setor); }
+      })
+      .subscribe();
+    setInterval(verificarAlarmes, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarAlarmes(); });
+    // tocar na notificação com o app já aberto
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.tipo === 'abrir-alarme') {
+          const u = new URL(e.data.url);
+          history.pushState(null, '', u.search || location.pathname);
+          rota();
+        }
+      });
+    }
+    verificarAlarmes();
+  }
+
+  async function verificarAlarmes() {
+    if (!C.eu || !G.token()) return;
+    let lista;
+    try { lista = await G.rpc('gaiola_alarmes_pendentes', { p_token: G.token() }); } catch (_) { return; }
+    A.lista = lista || [];
+    if (A.aberto && !A.lista.some((x) => x.id === A.aberto.id)) fecharAlarme(); // alguém já viu ou foi resolvido
+    if (!A.aberto && A.lista.length) abrirAlarme(A.lista[0]);
+  }
+
+  function abrirAlarme(al) {
+    A.aberto = al;
+    const extra = A.lista.length > 1 ? ` · mais ${A.lista.length - 1} esperando` : '';
+    const el = G.el(`<div class="alarme-tela" role="alertdialog" aria-modal="true" aria-labelledby="alarme-titulo">
+      <div class="alarme-caixa">
+        <div class="alarme-sino" aria-hidden="true">!</div>
+        <div class="alarme-tipo">${al.tipo === 'recusa' ? 'Recusa da Esmaltação' : 'Falta para justificar'}</div>
+        <h1 id="alarme-titulo">${G.esc(al.gaiola || al.lote)}</h1>
+        <p class="alarme-msg">${G.esc(al.mensagem)}</p>
+        <p class="alarme-quando">${G.esc(G.haQuanto(al.criado_em))}${al.criado_por ? ' · ' + G.esc(al.criado_por) : ''}${extra}</p>
+        <button class="btn btn-grande alarme-abrir" data-abrir>Vi — abrir a gaiola</button>
+        <button class="btn btn-grande alarme-vi" data-vi>Vi</button>
+      </div>
+    </div>`);
+    document.body.appendChild(el);
+    A.el = el;
+    const tocar = () => { G.vibrar([400, 150, 400, 150, 400]); G.bipe('erro'); };
+    tocar();
+    clearInterval(A.timer);
+    A.timer = setInterval(tocar, 4000);
+    const marcar = async (abrir) => {
+      G.$$('button', el).forEach((b) => (b.disabled = true));
+      try {
+        await G.rpc('gaiola_alarme_visto', { p_token: G.token(), p_id: al.id });
+      } catch (e) {
+        G.toast(e.message, 'erro', 5000);
+        G.$$('button', el).forEach((b) => (b.disabled = false));
+        return;
+      }
+      fecharAlarme();
+      G.toast('Registrado: você viu o alarme.', 'ok');
+      if (abrir) irPara('ciclo=' + encodeURIComponent(al.ciclo_id));
+      else setTimeout(verificarAlarmes, 300);
+    };
+    G.$('[data-vi]', el).addEventListener('click', () => marcar(false));
+    G.$('[data-abrir]', el).addEventListener('click', () => marcar(true));
+  }
+
+  function fecharAlarme() {
+    clearInterval(A.timer);
+    A.timer = null;
+    if (A.el) A.el.remove();
+    A.el = null;
+    A.aberto = null;
+  }
+
+  // Cartão "Ativar alarmes" (notificação mesmo com o celular bloqueado)
+  const b64urlParaBytes = (s) => {
+    const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(b, (ch) => ch.charCodeAt(0));
+  };
+  async function inscreverPush() {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const chave = await G.rpc('gaiola_push_chave_publica');
+      if (!chave) throw new Error('os alarmes ainda não foram configurados no servidor.');
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlParaBytes(chave) });
+    }
+    const j = sub.toJSON();
+    await G.rpc('gaiola_push_inscrever', { p_token: G.token(), p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  }
+  async function cardAlarmes(box, setor) {
+    if (!box || setor === 'expedicao') return; // a Expedição não recebe alarmes
+    const oQue = setor === 'producao' ? 'a Esmaltação recusar uma gaiola' : 'a Expedição registrar uma falta';
+    const suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+    if (!suporta) {
+      box.innerHTML = `<div class="aviso atencao" style="margin-bottom:12px"><strong>Este navegador não recebe alarmes com a tela bloqueada.</strong> Use o Chrome no Android${/iPhone|iPad/.test(navigator.userAgent) ? ' (no iPhone: Compartilhar → Adicionar à Tela de Início e abrir pelo ícone)' : ''}. Com o app aberto, o alarme toca na tela.</div>`;
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      box.innerHTML = `<div class="aviso erro" style="margin-bottom:12px"><strong>Alarmes bloqueados neste celular.</strong> No Chrome: cadeado ao lado do endereço → Permissões → Notificações → Permitir. Depois, abra esta tela de novo.</div>`;
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      try {
+        await inscreverPush();
+        box.innerHTML = `<div class="alarme-ok"><i></i>Alarmes ligados: este celular toca quando ${oQue}.</div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="aviso erro" style="margin-bottom:12px">Não consegui ligar os alarmes: ${G.esc(e.message)}</div>`;
+      }
+      return;
+    }
+    box.innerHTML = `<div class="card pilha alarme-ativar">
+      <strong>Ative os alarmes deste celular</strong>
+      <p class="muted pequeno">Ele vai tocar e vibrar quando ${oQue}, mesmo com a tela bloqueada. Depois de ativar, toque em "Permitir".</p>
+      <button class="btn btn-primario btn-bloco" data-ativar>Ativar alarmes</button>
+    </div>`;
+    G.$('[data-ativar]', box).addEventListener('click', async () => {
+      try { await Notification.requestPermission(); } catch (_) {}
+      cardAlarmes(box, setor);
+    });
+  }
+
+  // Quem mandou vê se chegou: avisos do setor hoje, com "visto por"
+  async function carregarEnviados(setor) {
+    const box = G.$('[data-enviados-box]', app);
+    if (!box) return;
+    let ls;
+    try {
+      ls = await G.q(G.sb.from('gaiola_alarmes').select('id, tipo, titulo, setor_destino, criado_em, criado_por, visto_em, visto_por, toques, encerrado_em, encerrado_motivo, ciclo_id')
+        .eq('origem_setor', setor).gte('criado_em', G.inicioDia(G.hojeSP())).order('criado_em', { ascending: false }).limit(8));
+    } catch (_) { return; }
+    if (C.tela !== 'inicio') return;
+    box.classList.toggle('oculto', !ls.length);
+    const html = ls.map((a) => `<button class="item-pend" data-ciclo="${a.ciclo_id}" style="--cor:${a.visto_em ? 'var(--expedicao)' : a.encerrado_em ? 'var(--jateamento)' : 'var(--vermelho)'}">
+      <div style="min-width:0"><div class="ip-cod" style="font-size:.95rem">${G.esc(a.titulo)}</div>
+        <div class="ip-sub">${statusAlarme(a)}</div></div>
+      <div class="ip-dir"><span>${G.fmtHora(a.criado_em)}</span></div>
+    </button>`).join('');
+    const alvo = G.$('[data-enviados]', box);
+    if (alvo._html !== html) { alvo.innerHTML = html; alvo._html = html; }
+  }
+  function statusAlarme(a) {
+    const para = a.setor_destino === 'producao' ? 'Produção' : a.setor_destino === 'esmaltacao' ? 'Esmaltação' : 'Expedição';
+    if (a.visto_em) return `✓ Visto por <strong>${G.esc(a.visto_por || '—')}</strong> às ${G.fmtHora(a.visto_em)} (${para})`;
+    if (a.encerrado_em) return `${G.esc(a.encerrado_motivo || 'Encerrado')} (${para})`;
+    return `<span style="color:var(--vermelho);font-weight:700">A ${para} ainda não viu</span> · tocou ${a.toques} vez${a.toques > 1 ? 'es' : ''}`;
   }
 
   // Tocar num lote da lista abre o lote (um só ouvinte para a página toda)
@@ -594,6 +770,19 @@
     }
   }
 
+  // Alarmes deste lote: quem mandou vê se a outra ponta viu
+  async function alarmesDoLote(c, box) {
+    if (!box) return;
+    try {
+      const ls = await G.q(G.sb.from('gaiola_alarmes').select('*').eq('ciclo_id', c.id).order('criado_em', { ascending: false }));
+      if (!ls.length) return;
+      box.innerHTML = `<div class="card"><div class="titulo-secao">Alarmes deste lote</div>${ls.map((a) => `
+        <div style="padding:6px 0;border-bottom:1px solid var(--line)"><strong>${G.esc(a.titulo)}</strong>
+          <div class="pequeno muted">Enviado ${G.fmtDataHora(a.criado_em)}${a.criado_por ? ' por ' + G.esc(a.criado_por) : ''}</div>
+          <div class="pequeno">${statusAlarme(a)}</div></div>`).join('')}</div>`;
+    } catch (_) {}
+  }
+
   async function telaVer(alvo, eu, erro, ler) {
     let v;
     try {
@@ -615,6 +804,7 @@
           ? `Tag marcada como <strong>${G.esc(v.situacao.toUpperCase())}</strong>.`
           : 'Gaiola vazia: a tag está disponível para um novo apontamento da Produção.'}</p></div>` : ''}
       ${aviso}
+      ${c && eu ? '<div data-alarmes-lote></div>' : ''}
       ${c ? `<div class="card"><div class="titulo-secao">Dados</div>${dadosCiclo(c)}</div>
              ${c.foto_etiqueta && eu ? '<div class="card" data-foto><span class="carregando"></span></div>' : ''}
              <div class="card"><div class="titulo-secao">Linha do tempo</div>${linhaTempo(c)}</div>` : ''}
@@ -629,6 +819,7 @@
     const bi = G.$('[data-inicio]', app);
     if (bi) bi.addEventListener('click', () => irPara(''));
     if (c && eu) fotoEtiqueta(c, G.$('[data-foto]', app));
+    if (c && eu) alarmesDoLote(c, G.$('[data-alarmes-lote]', app));
   }
 
   // =================================================================
@@ -828,7 +1019,7 @@
       return G.rpc('gaiola_corrigir_quantidade', { p_token: G.token(), p_ciclo: c.id, p_quantidade: q, p_justificativa: exigir(val(f, 'justificativa'), 'Justificativa') });
     }, (r) => r.status === 'encerrada'
       ? { titulo: 'Quantidade corrigida', texto: 'Lote encerrado.', detalhes: [['Lote', c.codigo]] }
-      : { tipo: 'atencao', titulo: 'Quantidade corrigida', texto: `Falta de ${G.fmtNum(r.falta)} peças — vai para a Esmaltação justificar.`, detalhes: [['Lote', c.codigo]] }));
+      : { tipo: 'atencao', titulo: 'Quantidade corrigida', texto: `Falta de ${G.fmtNum(r.falta)} peças — vai para a Esmaltação justificar. Os celulares da Esmaltação estão sendo alarmados.`, detalhes: [['Lote', c.codigo]] }));
   }
 
   // ---------------- ESMALTAÇÃO: iniciar ou recusar ----------------
@@ -882,7 +1073,7 @@
       const campos = G.$$('.campos-recusa input:checked', f).map((i) => i.value);
       if (!campos.length) throw new Error('Marque pelo menos um campo errado.');
       return G.rpc('gaiola_esmaltacao_recusar', { p_token: G.token(), p_gaiola: c.gaiola, p_campos: campos, p_motivo: exigir(val(f, 'motivo'), 'Motivo') });
-    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir.', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
+    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir. Os celulares da Produção estão sendo alarmados até alguém tocar em "Vi".', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
   }
 
   // ---------------- ESMALTAÇÃO: justificar falta ----------------
@@ -1229,7 +1420,7 @@
         return { tipo: 'atencao', titulo: `Chegaram ${G.fmtNum(r.excesso)} peças a mais`, texto: `Volta para a ${r.corrige === 'esmaltacao' ? 'ESMALTAÇÃO' : 'PRODUÇÃO'} corrigir a quantidade.`, detalhes: det };
       }
       if (r.status === 'pendente_justificativa') {
-        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para a Esmaltação justificar.', detalhes: det };
+        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para a Esmaltação justificar. Os celulares da Esmaltação estão sendo alarmados até alguém tocar em "Vi".', detalhes: det };
       }
       return { titulo: 'Registrado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', detalhes: det };
     }));

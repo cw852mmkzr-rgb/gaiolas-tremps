@@ -171,7 +171,7 @@
 
     // ?ciclo= : tudo sobre um lote
     async function telaLote(id) {
-      const [c, evs, erros, justs, movs, alts, cel] = await Promise.all([
+      const [c, evs, erros, justs, movs, alts, cel, alarmes] = await Promise.all([
         G.q(G.sb.from('gaiola_ciclos_resumo').select('*').eq('id', id).maybeSingle()),
         G.q(G.sb.from('gaiola_eventos').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_erros').select('*').eq('ciclo_id', id).order('detectado_em')),
@@ -179,6 +179,7 @@
         G.q(G.sb.from('gaiola_estoque_mov').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_folha_alteracoes').select('*').eq('ciclo_id', id).order('criado_em')),
         nomesCelulares(),
+        G.q(G.sb.from('gaiola_alarmes').select('*').eq('ciclo_id', id).order('criado_em')),
       ]);
       if (!c) { conteudo.innerHTML = '<div class="aviso erro">Lote não encontrado.</div>'; return; }
       inBusca.value = c.codigo;
@@ -257,6 +258,12 @@
         ${movs.length ? `<div class="card"><div class="titulo-secao">Estoque de sobras (sobra de embalagem, não é perda)</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Tipo</th><th class="num">Qtd</th><th>Motivo</th><th>Quem</th></tr></thead>
           <tbody>${movs.map((m) => `<tr><td>${G.fmtDataHora(m.criado_em)}</td><td>${{ sobra: 'Entrou (sobra)', uso: 'Saiu (usada)', ajuste: 'Ajuste' }[m.tipo] || m.tipo}</td><td class="num">${m.quantidade > 0 ? '+' : ''}${G.fmtNum(m.quantidade)}</td><td>${G.esc(m.motivo || '—')}</td><td>${G.esc(m.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+
+        ${alarmes.length ? `<div class="card"><div class="titulo-secao">Alarmes entre setores</div><div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Enviado</th><th>Alarme</th><th>Para</th><th>Situação</th></tr></thead>
+          <tbody>${alarmes.map((a) => `<tr><td>${G.fmtDataHora(a.criado_em)}${a.criado_por ? `<span class="muted pequeno" style="display:block">${G.esc(a.criado_por)}</span>` : ''}</td><td>${G.esc(a.titulo)}</td>
+            <td>${G.esc(G.setorNome(a.setor_destino))}</td>
+            <td>${a.visto_em ? `<span class="selo ok">Visto</span> ${G.esc(a.visto_por || '')} · ${G.fmtDataHora(a.visto_em)}` : a.encerrado_em ? `<span class="selo cinza">Encerrado</span> ${G.esc(a.encerrado_motivo || '')}` : `<span class="selo vermelho">Ninguém viu ainda</span> tocou ${a.toques}x`}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
 
         ${alts.length ? `<div class="card"><div class="titulo-secao">Alterações depois do fechamento da folha</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Campo</th><th>De → Para</th><th>Justificativa</th><th>Quem</th></tr></thead>

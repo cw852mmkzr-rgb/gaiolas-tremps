@@ -69,6 +69,24 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
   O layout fica no bloco `FOLHA` no topo de `folha.html` (código do documento, revisão, colunas e assinaturas): é só ajustar quando chegar a foto do modelo de papel.
 - **Programação:** escolha o dia (padrão: amanhã), monte a fila (arraste ou use ↑ ↓, ou o "+ Programar" das peças no pátio) e salve. Cada salvamento é uma nova versão e as anteriores ficam guardadas. A Esmaltação vê a fila do dia no celular. "Realizado" conta as gaiolas que **iniciaram a esmaltação** naquele dia.
 
+## Alarmes entre setores (celular toca mesmo bloqueado)
+- **Recusa da Esmaltação → toca nos celulares da Produção.**
+- **Falta registrada pela Expedição (ou após corrigir quantidade) → toca nos celulares da Esmaltação.**
+- O alarme repete a cada 2 min (até 1 h) até alguém do setor tocar em **"Vi"**. Para sozinho se o problema for resolvido antes.
+- Com o app aberto aparece uma tela vermelha com som. Com o celular bloqueado chega uma notificação: tocar nela abre a gaiola e já conta como "Vi".
+- Fica registrado quem viu e quando. Quem mandou vê na tela inicial ("Avisos que este setor mandou hoje"), no lote e no Histórico.
+
+**Ativar em cada celular de setor (uma vez):** entrar no app (Chrome do Android) → tela inicial → **Ativar alarmes** → **Permitir**.
+Se aparecer "Alarmes bloqueados", libere em: cadeado ao lado do endereço → Permissões → Notificações → Permitir.
+
+Por dentro:
+- tabelas `gaiola_alarmes` e `gaiola_push_inscricoes`;
+- gatilho em `gaiola_eventos`;
+- job `gaiolas_alarmes` (a cada minuto);
+- Edge Function `gaiolas-push` (Web Push).
+
+As chaves de notificação (VAPID) foram geradas no servidor e ficam no Vault. O SQL está em `sql/alarmes_setores.sql`.
+
 ## Alertas e resumos automáticos (fase 6)
 - A cada 15 min o banco confere os alertas (job `gaiolas_cron`, extensão `pg_cron`):
   - falta acima do limite num lote;

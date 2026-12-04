@@ -1,7 +1,7 @@
 /* Service worker — Gestão Gaiolas NFC
    Só faz cache dos arquivos ESTÁTICOS do próprio site.
    NUNCA faz cache das chamadas ao Supabase (nem de nada fora deste domínio). */
-const VERSAO = 'gaiolas-v7';
+const VERSAO = 'gaiolas-v8';
 const ESTATICOS = [
   './', 'index.html', 'admin.html', 'folha.html', 'pcp.html', 'gerencia.html', 'telao.html', 'historico.html', 'perdas.html', 'relatorios.html', 'shared.js', 'shared.css', 'celular.js', 'manifest.json',
   'icones/icone.svg', 'icones/icone-192.png', 'icones/icone-512.png',
@@ -36,4 +36,40 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
   );
+});
+
+// ---------------------------------------------------------------------
+// Alarmes entre setores (notificação mesmo com o celular bloqueado)
+// O banco manda { titulo, corpo, url, tag, alarme_id } pela Edge Function gaiolas-push.
+// ---------------------------------------------------------------------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { titulo: 'Gestão Gaiolas NFC', corpo: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Alarme — Gestão Gaiolas NFC', {
+    body: d.corpo || '',
+    icon: 'icones/icone-192.png',
+    badge: 'icones/icone-192.png',
+    tag: d.tag || 'alarme',
+    renotify: true,              // toca de novo a cada repetição
+    requireInteraction: true,    // fica na tela até alguém tocar
+    vibrate: [400, 150, 400, 150, 400, 150, 800],
+    data: { url: d.url || './', alarme_id: d.alarme_id || null },
+  }));
+});
+
+// Tocar na notificação abre (ou traz para frente) o app já na gaiola — e conta como "Vi"
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const alvo = new URL((e.notification.data && e.notification.data.url) || './', self.location.origin).href;
+  e.waitUntil((async () => {
+    const abertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of abertas) {
+      if (new URL(c.url).origin === self.location.origin) {
+        await c.focus();
+        c.postMessage({ tipo: 'abrir-alarme', url: alvo });
+        return;
+      }
+    }
+    await self.clients.openWindow(alvo);
+  })());
 });
