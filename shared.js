@@ -58,7 +58,7 @@
   G.STATUS = {
     vazia: { nome: 'Disponível', cls: 'cinza' },
     aguardando_jateamento: { nome: 'Aguardando jateamento', cls: 'jateamento' },
-    disponivel_esmaltacao: { nome: 'No pátio', cls: 'producao' },
+    disponivel_esmaltacao: { nome: 'Disponível estoque bruto', cls: 'producao' },
     correcao_producao: { nome: 'Em correção', cls: 'vermelho' },
     em_esmaltacao: { nome: 'Em esmaltação', cls: 'esmaltacao' },
     aguardando_embalagem: { nome: 'Aguardando embalagem', cls: 'expedicao' },

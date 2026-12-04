@@ -173,7 +173,7 @@
     'gerencia.html': { desc: 'Números do dia, funil e gaiolas em cada setor, ao vivo.', ic: svg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') },
     'telao.html': { desc: 'Tela cheia para a TV da Expedição.', ic: svg('<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>') },
     'folha.html': { desc: 'Lotes apontados no dia, fechamento e PDF oficial.', ic: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>') },
-    'pcp.html': { desc: 'Peça no pátio e fila da Esmaltação.', ic: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>') },
+    'pcp.html': { desc: 'Estoque bruto e fila da Esmaltação.', ic: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>') },
     'historico.html': { desc: 'Tudo de uma gaiola ou lote: etapas, quem fez e quando.', ic: svg('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>') },
     'perdas.html': { desc: 'Faltas por motivo, peça e cliente, e erros de etiqueta.', ic: svg('<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>') },
     'relatorios.html': { desc: 'Produção por período, ranking, lead time, PDF e Excel.', ic: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>') },

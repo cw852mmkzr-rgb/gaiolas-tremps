@@ -88,7 +88,7 @@
     const COR = { producao: '#3b82f6', jateamento: '#9ca3af', esmaltacao: '#f59e0b', expedicao: '#22c55e', vermelho: '#ef4444', roxo: '#a78bfa' };
     const ATIVOS = ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem', 'correcao_quantidade', 'pendente_justificativa'];
     const ETAPAS = [
-      { k: 'bruto', nome: 'Bruto', cor: COR.producao, st: ['disponivel_esmaltacao', 'correcao_producao'], ajuda: 'No pátio, esperando a esmaltação' },
+      { k: 'bruto', nome: 'Bruto', cor: COR.producao, st: ['disponivel_esmaltacao', 'correcao_producao'], ajuda: 'Disponível no estoque bruto, esperando a esmaltação' },
       { k: 'jateamento', nome: 'Jateamento', cor: COR.jateamento, st: ['aguardando_jateamento'], ajuda: 'Aguardando jateamento' },
       { k: 'esmaltacao', nome: 'Esmaltação', cor: COR.esmaltacao, st: ['em_esmaltacao'], ajuda: 'Esmaltando agora' },
       { k: 'embalagem', nome: 'Embalagem', cor: COR.expedicao, st: ['aguardando_embalagem'], ajuda: 'Chegou na Expedição, aguardando embalagem' },
@@ -139,7 +139,7 @@
     // ----------------------------------------------------------------
     const CARDS = [
       { k: 'produzido', rotulo: 'Produzido hoje (bruto)', cor: COR.producao, sub: 'peças' },
-      { k: 'patio', rotulo: 'Bruto no pátio', cor: COR.producao, sub: 'peças', lista: 'patio' },
+      { k: 'patio', rotulo: 'Estoque bruto', cor: COR.producao, sub: 'peças', lista: 'patio' },
       { k: 'jateamento', rotulo: 'Aguardando jateamento', cor: COR.jateamento, sub: 'peças', lista: 'jateamento' },
       { k: 'esmaltar', rotulo: 'A esmaltar', cor: COR.esmaltacao, sub: 'peças', lista: 'esmaltar' },
       { k: 'esmaltando', rotulo: 'Esmaltando agora', cor: COR.esmaltacao, sub: 'peças', lista: 'esmaltacao' },
@@ -207,7 +207,7 @@
       setV('patio', G.fmtNum(soma(patio)));
       const porPeca = new Map();
       patio.forEach((c) => { const k = `${c.codigo_peca} · ${c.cliente}`; porPeca.set(k, (porPeca.get(k) || 0) + c.quantidade); });
-      setDet('patio', [...porPeca.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Pátio vazio</span>');
+      setDet('patio', [...porPeca.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Estoque bruto vazio</span>');
       // Etapas
       const jat = porStatus(['aguardando_jateamento']), esm = porStatus(['disponivel_esmaltacao']), emEsm = porStatus(['em_esmaltacao']), emb = porStatus(['aguardando_embalagem']);
       setV('jateamento', G.fmtNum(soma(jat))); setDet('jateamento', linhaDet('Gaiolas', jat.length));
@@ -270,7 +270,7 @@
       const c = e.target.closest('[data-lista]');
       if (!c) return;
       const k = c.dataset.lista;
-      if (k === 'patio') return listaLotes('Bruto no pátio', porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']));
+      if (k === 'patio') return listaLotes('Estoque bruto', porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']));
       if (k === 'esmaltar') return listaLotes('A esmaltar', porStatus(['disponivel_esmaltacao']));
       if (k === 'pendencias') return listaLotes('Pendências', porStatus(['correcao_producao', 'correcao_quantidade', 'pendente_justificativa']));
       if (k === 'sobras') {

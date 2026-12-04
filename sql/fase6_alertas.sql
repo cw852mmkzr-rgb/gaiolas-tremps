@@ -97,7 +97,7 @@ set search_path = public, pg_catalog
 as $$
   select case p
     when 'aguardando_jateamento'  then 'Aguardando jateamento'
-    when 'disponivel_esmaltacao'  then 'No pátio'
+    when 'disponivel_esmaltacao'  then 'Disponível estoque bruto'
     when 'correcao_producao'      then 'Em correção'
     when 'em_esmaltacao'          then 'Em esmaltação'
     when 'aguardando_embalagem'   then 'Aguardando embalagem'
