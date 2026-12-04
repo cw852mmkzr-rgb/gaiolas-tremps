@@ -368,6 +368,23 @@
     return eu;
   };
 
+  // Celular pareado entra sozinho, sem usuário/PIN: a Edge Function gaiola-celular troca o
+  // token do pareamento por uma sessão da conta interna do celular (usuário cel-xxxx).
+  G.ehCelular = (eu) => !!(eu && /^cel-/.test(eu.usuario || ''));
+  G.entrarComoCelular = async () => {
+    const { data, error } = await G.sb.functions.invoke('gaiola-celular', { body: { token: G.token() } });
+    if (error) {
+      let msg = 'Sem conexão. Confira a internet e tente de novo.', status = 0;
+      try { status = error.context.status; const c = await error.context.json(); if (c && c.error) msg = c.error; } catch (_) {}
+      const e = new Error(msg);
+      e.status = status;
+      throw e;
+    }
+    const { error: e2 } = await G.sb.auth.verifyOtp({ token_hash: data.token_hash, type: 'email' });
+    if (e2) throw new Error('Não consegui entrar com este celular. Tente de novo.');
+    return G.carregarEu();
+  };
+
   G.sair = async (msg) => {
     try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
     localStorage.removeItem('gaiola_ultimo_uso');

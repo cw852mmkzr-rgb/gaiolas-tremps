@@ -29,6 +29,8 @@ delete from public.gaiola_eventos;
 delete from public.gaiola_ciclos;
 delete from public.gaiola_ativacoes;
 delete from public.gaiola_dispositivos;
+-- contas internas dos celulares (cel-…); apagar em auth.users leva junto a linha de gaiola_usuarios
+delete from auth.users where id in (select id from public.gaiola_usuarios where usuario like 'cel-%');
 
 alter sequence public.gaiola_externa_seq restart with 1;   -- lotes externos voltam a EXT-000001
 

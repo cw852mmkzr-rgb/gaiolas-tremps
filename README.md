@@ -39,13 +39,18 @@ O PIN aparece uma vez, para entregar à pessoa. Para trocar o PIN ou bloquear: *
 Usuário bloqueado não entra mais. Nada é apagado.
 
 ## Parear um celular
+O celular pareado **não pede usuário nem PIN**: ao ler a tag ou o QR, já abre a etapa do setor.
+Por dentro, cada celular pareado ganha uma conta interna (`cel-…`, perfil = setor, nome = nome do celular), que não aparece em Usuários. Quem fica registrado nas etapas é o **nome do celular** (ex.: *Esmaltação 01*). Bloquear o celular bloqueia a conta na hora.
+A Edge Function `gaiola-celular` (verify_jwt = false) troca o token do pareamento por uma sessão dessa conta. SQL em `sql/celular_sem_login.sql`.
+Usuário e PIN ficam só para PCP, Gerência e Admin (PC ou celular sem pareamento).
+
 1. Admin → **Celulares** → escolha o setor, dê um nome (ex.: *Esmaltação 01*) → **Gerar QR de ativação**.
 2. No celular do setor, aponte a câmera para o QR e abra o link **no Chrome** (o NFC só funciona no Chrome do Android).
 3. O celular mostra *"Celular pareado: Esmaltação 01"*. O QR vale 30 min e só pode ser usado uma vez.
 
 Também dá para parear de dentro do app: entrar → **Ler QR de ativação**. No **iPhone** use sempre esse botão: primeiro instale o app (Safari › Compartilhar › Adicionar à Tela de Início), abra pelo ícone e pareie lá dentro. O app instalado não enxerga o pareamento feito no Safari, e sem instalar o alarme não toca com o iPhone bloqueado (precisa iOS 16.4+). O iPhone não lê NFC: use o QR da etiqueta.
 
-Nesse celular, só quem tem o perfil do setor consegue fazer as etapas (admin sempre pode).
+Esse celular só faz as etapas do setor dele.
 Celular perdido: **Bloquear** (para na hora).
 
 ## Gravar uma tag (NTAG215)

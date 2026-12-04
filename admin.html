@@ -84,7 +84,8 @@
     // USUÁRIOS
     // =================================================================
     async function carregarUsuarios() {
-      D.usuarios = await G.q(G.sb.from('gaiola_usuarios').select('*').order('nome'));
+      // Contas internas dos celulares pareados (cel-…) não aparecem aqui: são geridas em Celulares.
+      D.usuarios = (await G.q(G.sb.from('gaiola_usuarios').select('*').order('nome'))).filter((u) => !/^cel-/.test(u.usuario));
     }
     async function abaUsuarios(sec) {
       await carregarUsuarios();

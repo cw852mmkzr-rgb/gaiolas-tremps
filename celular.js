@@ -39,7 +39,7 @@
       titulo: d ? d.apelido : G.NOME,
       subtitulo: d ? 'Celular da ' + G.setorNome(d.setor) : (eu ? 'Celular sem pareamento' : ''),
       menu: false,
-      eu,
+      eu: G.ehCelular(eu) ? null : eu,   // celular pareado: sem nome de pessoa nem "Trocar usuário"
     });
   }
 
@@ -102,14 +102,20 @@
     if (!C.euCarregado) {
       try {
         C.eu = await G.carregarEu();
+        // Celular pareado: entra sozinho com a conta do celular (sem usuário/PIN).
+        if (G.token() && !G.ehCelular(C.eu)) C.eu = await entrarCelular(C.eu);
         C.euCarregado = true;
       } catch (e) {
         desenharCab(null);
-        return telaMensagem({ titulo: 'Sem conexão', texto: e.message, botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }] });
+        const bloqueado = e.status === 403;
+        return telaMensagem({
+          titulo: bloqueado ? 'Celular bloqueado' : 'Sem conexão', texto: e.message,
+          botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }],
+        });
       }
     }
     const eu = C.eu;
-    if (eu && !C.vigiando) {
+    if (eu && !C.vigiando && !G.ehCelular(eu)) {   // celular pareado não sai por inatividade
       C.vigiando = true;
       if (await G.vigiarInatividade(G.token() ? G.HORAS_INATIVO_PAREADO : G.HORAS_INATIVO_PESSOAL)) return;
     }
@@ -130,7 +136,7 @@
     }
 
     if (p.has('g') || p.has('ciclo')) return telaLote({ gaiola: p.get('g'), ciclo: p.get('ciclo') }, eu);
-    if (!eu) return telaEntrar();
+    if (!eu) return G.token() ? telaEntrar() : telaSemPareamento();
     if (p.get('tela') === 'etiqueta') return telaEtiquetaAzul(eu);
     return telaInicio(eu);
   }
@@ -138,6 +144,31 @@
   // =================================================================
   // Pareamento e login
   // =================================================================
+  // Troca a sessão pela conta do celular. Pareamento que não vale mais (401):
+  // esquece e segue com quem estava logado (ou mostra a tela de parear).
+  async function entrarCelular(euAntes) {
+    carregando('Entrando com este celular…');
+    try {
+      return await G.entrarComoCelular();
+    } catch (e) {
+      if (e.status === 401) { G.esquecerPareamento(); aplicarSetor(); G.toast(e.message, 'erro'); return euAntes; }
+      throw e;
+    }
+  }
+
+  // Celular sem pareamento e sem ninguém logado.
+  function telaSemPareamento() {
+    desenharCab(null);
+    app.innerHTML = `<div class="pagina-estreita pilha">
+      <div class="aviso atencao"><strong>Este celular ainda não está pareado.</strong><br>
+        Celular de setor: leia o QR de ativação que aparece em Admin › Celulares. Depois disso ele não pede usuário nem PIN.</div>
+      <button class="btn btn-primario btn-grande" data-ler-ativacao>Ler QR de ativação</button>
+      <button class="btn btn-grande" data-entrar>Entrar com usuário e PIN</button>
+      <p class="muted pequeno" style="text-align:center">Entrar com usuário e PIN é para PCP, Gerência e Admin.</p>
+    </div>`;
+    G.$('[data-ler-ativacao]', app).addEventListener('click', lerQRAtivacao);
+    G.$('[data-entrar]', app).addEventListener('click', telaEntrar);
+  }
   async function telaAtivar(codigo) {
     desenharCab(null);
     const atual = G.dispositivo();
@@ -161,6 +192,9 @@
       try {
         const r = await G.rpc('gaiola_ativar_dispositivo', { p_codigo: cod });
         G.salvarPareamento(r);
+        // A partir de agora quem age é o celular: sai de qualquer login pessoal.
+        try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
+        C.eu = null; C.euCarregado = false; C.vigiando = false;
         limparUrl();
         aplicarSetor();
         desenharCab(null);
@@ -168,7 +202,7 @@
         telaMensagem({
           icone: '✓', tipo: 'ok',
           titulo: `Celular pareado: ${r.apelido}`,
-          texto: `Este celular agora é da ${G.setorNome(r.setor)}. Quem entrar nele só faz as etapas da ${G.setorNome(r.setor)}.`,
+          texto: `Este celular agora é da ${G.setorNome(r.setor)}. Não precisa de usuário nem PIN: ao ler a tag ou o QR da gaiola, ele já abre a etapa da ${G.setorNome(r.setor)}.`,
           botoes: [{ texto: 'Continuar', classe: 'btn-primario', acao: rota }],
         });
       } catch (e) {
@@ -894,10 +928,9 @@
     const c = v.ciclo;
     let aviso = '';
     if (!eu) {
-      const d = G.token() ? G.dispositivo() : null;
-      aviso = `<div class="aviso atencao"><strong>Ninguém entrou neste celular.</strong> Só dá para ver a gaiola.
-        Para ${d ? `registrar a ${G.esc(G.setorNome(d.setor))}` : 'registrar'}, entre com seu usuário e PIN.</div>
-        <button class="btn btn-primario btn-grande" data-entrar>Entrar para registrar</button>`;
+      aviso = `<div class="aviso atencao"><strong>Este celular não está pareado.</strong> Só dá para ver a gaiola.
+        Para registrar as etapas, use o celular do setor (ou pareie este em Admin › Celulares).</div>
+        <button class="btn btn-grande" data-entrar>Entrar com usuário e PIN</button>`;
     }
     else if (erro) aviso = `<div class="aviso erro">${G.esc(erro)}</div>`;
     else if (ler && !ler.pode_agir) {
