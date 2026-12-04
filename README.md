@@ -118,6 +118,10 @@ supabase functions deploy ler-etiqueta --project-ref pbxdedltrnnsfihissuq
 ```
 A chave do Gemini vai só no secret do Supabase. Nunca coloque essa chave em arquivo deste repositório.
 
+## Testar antes do piloto (celular pessoal + QR no lugar da tag)
+O QR da etiqueta (Admin › Tags › marcar as gaiolas › **Imprimir etiquetas**) faz tudo o que a tag faz, desde que seja lido **pelo botão do app** (Ler gaiola › Ler QR). Abrir o QR pela câmera do celular só mostra a gaiola.
+Os testes gravam no banco de verdade. Antes do piloto, rode `sql/zerar_testes.sql` uma vez: ele apaga o movimento e mantém usuários, cadastros e gaiolas.
+
 ## Celular sem NFC / tag falhou
 Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
 
