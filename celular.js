@@ -705,8 +705,26 @@
     if (!box || setor === 'expedicao') return; // a Expedição não recebe alarmes
     const oQue = setor === 'producao' ? 'a Esmaltação recusar uma gaiola' : 'a Expedição registrar uma falta';
     const suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const instalado = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    // iPhone no Safari: a Apple só entrega alarme com a tela bloqueada para o app INSTALADO na Tela de Início.
+    if (ios && !instalado) {
+      box.innerHTML = `<div class="card pilha alarme-ativar alarme-ios">
+        <strong>iPhone: para o alarme tocar com a tela bloqueada, instale o app</strong>
+        <ol>
+          <li>Toque em <b>Compartilhar</b> <span aria-hidden="true">(quadrado com a seta, na barra do Safari)</span>.</li>
+          <li>Toque em <b>Adicionar à Tela de Início</b> e depois em <b>Adicionar</b>.</li>
+          <li>Abra pelo <b>ícone verde da Tremps</b> e pareie de novo: embaixo do login, <b>Parear este aparelho</b> e digite o código do Admin.</li>
+          <li>Dentro do app, toque em <b>Ativar alarmes</b> e em <b>Permitir</b>.</li>
+        </ol>
+        <p class="muted pequeno">O app instalado não enxerga o pareamento feito aqui no Safari, por isso precisa parear lá. Depois, exclua este pareamento antigo em Admin › Celulares. Precisa do iOS 16.4 ou mais novo. Enquanto isso, com esta tela aberta, o alarme toca na tela.</p>
+      </div>`;
+      return;
+    }
     if (!suporta) {
-      box.innerHTML = `<div class="aviso atencao" style="margin-bottom:12px"><strong>Este navegador não recebe alarmes com a tela bloqueada.</strong> Use o Chrome no Android${/iPhone|iPad/.test(navigator.userAgent) ? ' (no iPhone: Compartilhar → Adicionar à Tela de Início e abrir pelo ícone)' : ''}. Com o app aberto, o alarme toca na tela.</div>`;
+      box.innerHTML = `<div class="aviso atencao" style="margin-bottom:12px"><strong>Este aparelho não recebe alarmes com a tela bloqueada.</strong> ${ios
+        ? 'Atualize o iPhone para o iOS 16.4 ou mais novo (Ajustes › Geral › Atualização de Software).'
+        : 'Use o Chrome no Android.'} Com o app aberto, o alarme toca na tela.</div>`;
       return;
     }
     if (Notification.permission === 'denied') {
