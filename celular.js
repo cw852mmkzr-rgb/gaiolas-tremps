@@ -91,6 +91,7 @@
 
   async function rota() {
     C.tela = '';
+    pararNfcTrava();
     G.$$('.modal-fundo').forEach((m) => m.remove());
     document.body.style.overflow = '';
     aplicarSetor();
@@ -232,6 +233,7 @@
   // Ler gaiola: NFC, digitar código ou QR da etiqueta de reserva
   // =================================================================
   function abrirLeitor() {
+    pararNfcTrava();   // um leitor NFC por vez
     let nfc = null, cam = null;
     const pararTudo = () => { nfc && nfc.parar(); cam && cam.parar(); nfc = cam = null; };
     const corpo = G.el(`<div class="pilha">
@@ -293,6 +295,36 @@
       abrir(cod, 'qr');
     });
   }
+
+  // Tela que pede a gaiola na mão: se o NFC já foi permitido, fica escutando sozinho.
+  // Caso comum: a tag abriu o site pelo Android -> basta afastar e encostar de novo.
+  async function nfcNaTrava(gaiola) {
+    pararNfcTrava();
+    if (!G.nfcSuportado() || !gaiola) return;
+    try {
+      const p = await navigator.permissions.query({ name: 'nfc' });
+      if (p.state !== 'granted') return;   // 1ª vez: precisa do toque no botão para pedir permissão
+    } catch (_) { return; }
+    const caixa = G.$('[data-ler-tag]', app);
+    if (!caixa) return;
+    caixa.insertAdjacentHTML('beforebegin', '<div class="leitor-nfc" data-nfc-trava><div class="onda">NFC</div><strong>Afaste e encoste o celular na tag de novo</strong><span class="muted pequeno" data-nfc-status>Aguardando a tag…</span></div>');
+    const st = G.$('[data-nfc-trava] [data-nfc-status]', app);
+    C.nfcTrava = G.lerNFC({
+      aoLer: ({ codigo, serial }) => {
+        if (codigo === gaiola) {
+          pararNfcTrava();
+          C.leitura = { codigo, via: 'nfc', serial: serial || '', em: Date.now() };
+          G.vibrar(60);
+          rota();
+        } else if (st) {
+          st.textContent = codigo ? `Essa tag é da ${codigo}, não da ${gaiola}.` : 'Esta tag não tem código de gaiola.';
+          G.vibrar([60, 60, 60]);
+        }
+      },
+      aoErro: (e) => { if (st) st.textContent = e.message; },
+    });
+  }
+  function pararNfcTrava() { if (C.nfcTrava) { C.nfcTrava.parar(); C.nfcTrava = null; } }
 
   // Plano B: foto do QR tirada na hora (abre a câmera do celular, não a galeria).
   // Serve quando a câmera ao vivo não abre no navegador.
@@ -861,7 +893,12 @@
     }
     const c = v.ciclo;
     let aviso = '';
-    if (!eu) aviso = '<button class="btn btn-primario btn-grande" data-entrar>Entrar para agir</button>';
+    if (!eu) {
+      const d = G.token() ? G.dispositivo() : null;
+      aviso = `<div class="aviso atencao"><strong>Ninguém entrou neste celular.</strong> Só dá para ver a gaiola.
+        Para ${d ? `registrar a ${G.esc(G.setorNome(d.setor))}` : 'registrar'}, entre com seu usuário e PIN.</div>
+        <button class="btn btn-primario btn-grande" data-entrar>Entrar para registrar</button>`;
+    }
     else if (erro) aviso = `<div class="aviso erro">${G.esc(erro)}</div>`;
     else if (ler && !ler.pode_agir) {
       const vez = ler.setor_da_vez ? G.setorNome(ler.setor_da_vez).toUpperCase() : null;
@@ -1038,6 +1075,7 @@
           <button class="btn btn-grande btn-primario" data-ler-tag>Bipar a gaiola ${G.esc(c.gaiola)}</button>
         </div>`);
       G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);
+      nfcNaTrava(c.gaiola);
       return;
     }
     alertaChegada();
@@ -1120,6 +1158,7 @@
           <button class="btn btn-grande btn-esmaltar" data-ler-tag>Ler a tag</button>
         </div>`);
       G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);
+      nfcNaTrava(c.gaiola);
       return;
     }
     montarAcao(c, c.gaiola, c.status, `
