@@ -30,7 +30,7 @@
   function aplicarSetor() {
     const d = G.dispositivo();
     if (d && d.setor) document.body.dataset.setor = d.setor; else delete document.body.dataset.setor;
-    G.$('meta[name="theme-color"]').setAttribute('content', d && G.SETORES[d.setor] ? G.SETORES[d.setor].cor : '#334155');
+    G.$('meta[name="theme-color"]').setAttribute('content', d && G.SETORES[d.setor] ? G.SETORES[d.setor].cor : '#0a0d12');
   }
 
   function desenharCab(eu) {

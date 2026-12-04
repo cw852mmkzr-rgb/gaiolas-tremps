@@ -406,10 +406,21 @@
   // ------------------------------------------------------------------
   // Tela de login (usuário + PIN de 6 números, teclado grande)
   // ------------------------------------------------------------------
+  // Ícones do login (traço, herdam a cor do texto)
+  const ICONE = {
+    pessoa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    cadeado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    olho: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    olhoFechado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+    seta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  };
+
   // titulo = onde a pessoa está entrando (ex.: "Admin", "Esmaltação 01"); a marca é sempre G.NOME
   G.telaLogin = (alvo, { titulo = '', subtitulo = 'Use seu usuário e o PIN de 6 números.', aoEntrar, extra = '' } = {}) => {
     const msg = sessionStorage.getItem('gaiola_msg_login');
     sessionStorage.removeItem('gaiola_msg_login');
+    const toque = window.matchMedia('(pointer: coarse)').matches; // celular: teclado grande na tela
+    const rotuloBtn = `Entrar ${ICONE.seta}`;
     alvo.innerHTML = `
       <div class="login-tela">
         <aside class="login-lado">
@@ -432,78 +443,82 @@
             <p class="sub">${G.esc(subtitulo)}</p>
             ${extra}
             <div class="aviso erro ${msg ? '' : 'oculto'}" id="lg-erro" role="alert" style="margin-bottom:14px">${G.esc(msg || '')}</div>
-            <label class="campo">
-              <span>Usuário</span>
-              <input class="input" id="lg-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="ex.: joao.silva">
+            <label class="campo-l" for="lg-usuario">
+              <span class="rotulo">Usuário</span>
+              <span class="caixa-in">${ICONE.pessoa}<input id="lg-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="seu usuário"></span>
             </label>
-            <div class="campo">
-              <span>PIN</span>
-              <div class="pin-pontos" aria-live="polite" aria-label="PIN digitado">${'<span></span>'.repeat(6)}</div>
-              <div class="teclado">
-                ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="tecla" data-n="${n}">${n}</button>`).join('')}
-                <button type="button" class="tecla fraca" data-limpar>Limpar</button>
-                <button type="button" class="tecla" data-n="0">0</button>
-                <button type="button" class="tecla fraca" data-apagar aria-label="Apagar">⌫</button>
-              </div>
+            <label class="campo-l" for="lg-pin" data-campo-pin>
+              <span class="rotulo">PIN <small>6 números</small></span>
+              <span class="caixa-in">${ICONE.cadeado}<input id="lg-pin" class="pin" type="password" inputmode="${toque ? 'none' : 'numeric'}" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••••" enterkeyhint="go"><button type="button" class="olho" data-olho aria-label="Mostrar PIN">${ICONE.olho}</button></span>
+              <span class="pin-barra" aria-hidden="true">${'<i></i>'.repeat(6)}</span>
+            </label>
+            <div class="teclado">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="tecla" data-n="${n}">${n}</button>`).join('')}
+              <button type="button" class="tecla fraca" data-limpar>Limpar</button>
+              <button type="button" class="tecla" data-n="0">0</button>
+              <button type="button" class="tecla fraca" data-apagar aria-label="Apagar">⌫</button>
             </div>
-            <button class="btn btn-primario btn-grande" id="lg-entrar">Entrar</button>
+            <button class="btn btn-grande" id="lg-entrar">${rotuloBtn}</button>
             <p class="login-dica">Esqueceu o PIN? Peça um novo ao administrador.</p>
           </div>
         </div>
       </div>`;
-    const usuario = G.$('#lg-usuario', alvo), erro = G.$('#lg-erro', alvo), btn = G.$('#lg-entrar', alvo);
-    const caixaPin = G.$('.pin-pontos', alvo), pontos = G.$$('.pin-pontos span', alvo);
-    let pin = '', ocupado = false;
-    const desenhar = () => pontos.forEach((p, i) => { p.classList.toggle('cheio', i < pin.length); p.classList.toggle('vez', i === pin.length); });
+    const usuario = G.$('#lg-usuario', alvo), inPin = G.$('#lg-pin', alvo), erro = G.$('#lg-erro', alvo), btn = G.$('#lg-entrar', alvo);
+    const campoPin = G.$('[data-campo-pin]', alvo), barras = G.$$('.pin-barra i', alvo), olho = G.$('[data-olho]', alvo);
+    let ocupado = false;
+    const desenhar = () => barras.forEach((b, i) => b.classList.toggle('cheio', i < inPin.value.length));
     const mostrarErro = (m) => {
       erro.textContent = m;
       erro.classList.remove('oculto');
-      caixaPin.classList.remove('erro'); void caixaPin.offsetWidth; caixaPin.classList.add('erro');
-      setTimeout(() => caixaPin.classList.remove('erro'), 450);
+      campoPin.classList.remove('erro'); void campoPin.offsetWidth; campoPin.classList.add('erro');
+      setTimeout(() => campoPin.classList.remove('erro'), 450);
     };
-    desenhar();
     const enviar = async () => {
       if (ocupado) return;
       ocupado = true;
       btn.disabled = true;
       btn.innerHTML = '<span class="carregando"></span> Entrando…';
       try {
-        const eu = await G.entrar(usuario.value, pin);
+        const eu = await G.entrar(usuario.value, inPin.value);
         aoEntrar && aoEntrar(eu);
       } catch (e) {
         mostrarErro(e.message);
         G.vibrar([60, 60, 60]);
-        pin = '';
+        inPin.value = '';
         desenhar();
+        if (!toque) inPin.focus();
       } finally {
         ocupado = false;
         btn.disabled = false;
-        btn.textContent = 'Entrar';
+        btn.innerHTML = rotuloBtn;
       }
     };
-    const digitar = (n) => {
-      if (pin.length >= 6) return;
-      pin += n;
+    // Só números, no máximo 6; com 6 entra sozinho
+    inPin.addEventListener('input', () => {
+      const v = inPin.value.replace(/[^0-9]/g, '').slice(0, 6);
+      if (v !== inPin.value) inPin.value = v;
       desenhar();
-      if (pin.length === 6) enviar();
-    };
+      if (v.length === 6) enviar();
+    });
+    inPin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } });
+    usuario.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (toque) usuario.blur(); else inPin.focus(); } });
+    olho.addEventListener('click', () => {
+      const ver = inPin.type === 'password';
+      inPin.type = ver ? 'text' : 'password';
+      olho.innerHTML = ver ? ICONE.olhoFechado : ICONE.olho;
+      olho.setAttribute('aria-label', ver ? 'Esconder PIN' : 'Mostrar PIN');
+    });
+    // Teclado grande (celular) escreve no mesmo campo
     G.$$('.tecla', alvo).forEach((b) =>
       b.addEventListener('click', () => {
-        if (b.dataset.n != null) digitar(b.dataset.n);
-        else if (b.hasAttribute('data-apagar')) { pin = pin.slice(0, -1); desenhar(); }
-        else { pin = ''; desenhar(); }
+        if (b.dataset.n != null) { if (inPin.value.length >= 6) return; inPin.value += b.dataset.n; }
+        else if (b.hasAttribute('data-apagar')) inPin.value = inPin.value.slice(0, -1);
+        else inPin.value = '';
+        inPin.dispatchEvent(new Event('input'));
       })
     );
-    usuario.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); usuario.blur(); } });
-    const teclado = (e) => {
-      if (!alvo.isConnected || !G.$('#lg-usuario', alvo)) return document.removeEventListener('keydown', teclado);
-      if (document.activeElement === usuario) return;
-      if (/^\d$/.test(e.key)) digitar(e.key);
-      else if (e.key === 'Backspace') { pin = pin.slice(0, -1); desenhar(); }
-      else if (e.key === 'Enter') enviar();
-    };
-    document.addEventListener('keydown', teclado);
     btn.addEventListener('click', enviar);
+    desenhar();
     setTimeout(() => usuario.focus(), 50);
   };
 
