@@ -88,9 +88,11 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
 }
 .topo-marca .logo svg { width: 20px; height: 20px; }
 /* Letreiro da Tremps no lugar do ícone: placa escura mais larga, letreiro na cor da marca */
-.topo-marca .logo.logo-tremps { width: auto; padding: 0 8px; }
-.topo-marca:has(.logo-tremps) { min-width: 91px; }   /* a placa (74 px) nunca passa por cima do menu */
-.topo-marca .logo.logo-tremps svg { width: auto; height: 26px; aspect-ratio: 684 / 239; }
+.topo-marca .logo.logo-tremps { width: auto; height: auto; padding: 0; border-radius: 0; background: none;
+  color: var(--marca-forte); }   /* letreiro solto, sem placa (pedido 04/12) */
+.topo-marca:has(.logo-tremps) { min-width: 90px; }   /* o letreiro nunca passa por cima do menu */
+.topo-marca .logo.logo-tremps svg { display: block; width: auto; height: 30px; aspect-ratio: 684 / 239; }
+body.escuro .topo-marca .logo.logo-tremps { color: var(--marca); }
 .topo-marca .titulos { min-width: 0; }
 .topo-marca .t1 { font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo-marca .t2 { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
