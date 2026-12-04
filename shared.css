@@ -98,6 +98,12 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
 }
 .topo-menu a:hover { background: var(--bg); }
 .topo-menu a.ativo { background: var(--setor-claro); color: color-mix(in srgb, var(--setor) 45%, #000); }
+.topo-menu .menu-inicio { display: inline-flex; align-items: center; gap: 6px; }
+.topo-menu .menu-inicio svg { flex: none; }
+.topo-menu .menu-sep { flex: none; width: 1px; margin: 8px 4px; background: var(--line); }
+a.topo-marca { color: inherit; text-decoration: none; border-radius: var(--raio-sm); }
+a.topo-marca:hover .t1 { color: var(--marca-escura); }
+a.topo-marca:focus-visible { outline: 2px solid var(--marca-forte); outline-offset: 3px; }
 .topo-usuario { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
 .topo-usuario .nome { font-weight: 600; font-size: .9rem; text-align: right; line-height: 1.2; }
 .topo-usuario .nome small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
@@ -453,6 +459,8 @@ body.escuro .topo { background: #000; border-bottom-color: #1f1f23; }
 body.escuro .topo-menu a { color: #d4d4d8; }
 body.escuro .topo-menu a:hover { background: #18181b; }
 body.escuro .topo-menu a.ativo { background: #0b2a1b; color: #6ee7a8; }
+body.escuro .topo-menu .menu-sep { background: #26262b; }
+body.escuro a.topo-marca:hover .t1 { color: #6ee7a8; }
 body.escuro .btn { background: #18181b; border-color: #3f3f46; color: #fff; }
 body.escuro .btn:hover { background: #27272a; }
 body.escuro .modal { background: #0d0d0f; color: #fff; border: 1px solid #27272a; }

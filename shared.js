@@ -562,15 +562,17 @@
 
   G.cabecalho = (alvo, { titulo, subtitulo = '', pagina = '', menu = true, eu = G.eu } = {}) => {
     const itens = menu && eu ? G.paginasDe(eu) : [];
+    // Telas de PC: "Início" volta ao menu inicial (index.html); o logo também volta.
+    const comInicio = menu && !!eu;
+    const casa = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>';
+    const marca = `<div class="logo">${G.LOGO_SVG}</div>
+            <div class="titulos"><div class="t1">${G.esc(titulo)}</div>${subtitulo ? `<div class="t2">${G.esc(subtitulo)}</div>` : ''}</div>`;
     alvo.innerHTML = `
       <header class="topo">
         <div class="topo-faixa"></div>
         <div class="topo-linha">
-          <div class="topo-marca">
-            <div class="logo">${G.LOGO_SVG}</div>
-            <div class="titulos"><div class="t1">${G.esc(titulo)}</div>${subtitulo ? `<div class="t2">${G.esc(subtitulo)}</div>` : ''}</div>
-          </div>
-          ${itens.length > 1 ? `<nav class="topo-menu">${itens.map((p) => `<a href="${p.arq}" class="${p.arq === pagina ? 'ativo' : ''}">${G.esc(p.nome)}</a>`).join('')}</nav>` : ''}
+          ${comInicio ? `<a class="topo-marca" href="./" title="Voltar ao início">${marca}</a>` : `<div class="topo-marca">${marca}</div>`}
+          ${comInicio ? `<nav class="topo-menu"><a href="./" class="menu-inicio">${casa}<span>Início</span></a><span class="menu-sep" aria-hidden="true"></span>${itens.map((p) => `<a href="${p.arq}" class="${p.arq === pagina ? 'ativo' : ''}">${G.esc(p.nome)}</a>`).join('')}</nav>` : ''}
           ${eu ? `<div class="topo-usuario">
             <div class="nome">${G.esc(eu.nome)}<small>${eu.perfis.map((p) => G.PERFIS[p] || p).join(' · ')}</small></div>
             <button class="btn btn-pequeno" data-sair>Trocar usuário</button>

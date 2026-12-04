@@ -10,6 +10,12 @@
   <style>
     html, body { height: 100%; overflow: hidden; }
     body.sem-cursor { cursor: none; }
+    /* Voltar ao início: só aparece quando mexe o mouse/toca (some junto com o cursor) */
+    .tv-inicio { position: fixed; left: 1vw; bottom: 1.6vw; z-index: 50; display: inline-flex; align-items: center; gap: .4em;
+      padding: .5em .9em; border-radius: 999px; background: #18181b; border: 1px solid #3f3f46; color: #e4e4e7;
+      font-size: .95rem; font-weight: 600; text-decoration: none; transition: opacity .25s ease; }
+    .tv-inicio:hover { border-color: #00b862; color: #fff; }
+    body.sem-cursor .tv-inicio { opacity: 0; pointer-events: none; }
     .telao { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; padding: 1.2vw 1.6vw 0; gap: 1vw; font-size: clamp(14px, 1.15vw, 34px); }
     .barra-topo { display: flex; align-items: center; gap: 2vw; }
     .barra-topo h1 { font-size: 2.1em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
@@ -116,7 +122,8 @@
         <div class="bloco"><div class="linhas" data-hist></div></div>
       </section>
       <div class="progresso-pagina"><i data-prog></i></div>
-    </div>`;
+    </div>
+    <a class="tv-inicio" href="./" title="Voltar ao menu inicial"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>Início</a>`;
 
     // ----------------------------------------------------------------
     // Relógio, páginas, tela sempre acesa, cursor escondido
