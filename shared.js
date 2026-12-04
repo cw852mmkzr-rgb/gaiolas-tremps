@@ -807,7 +807,8 @@
     const video = G.$('video', alvo);
     try {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        // Resolução maior ajuda a ler QR pequeno ou na tela do PC (o padrão no Android é 640×480).
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       } catch (e1) {
         // Permissão negada não adianta repetir; outros erros: tenta qualquer câmera.
         if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1;
@@ -820,27 +821,44 @@
     video.muted = true;
     video.srcObject = stream;
     await video.play().catch(() => {});
+    // Foco automático contínuo, onde o celular deixa (vários Android abrem com foco fixo).
+    try {
+      const trilha = stream.getVideoTracks()[0];
+      const cap = trilha.getCapabilities ? trilha.getCapabilities() : {};
+      if (cap.focusMode && cap.focusMode.includes('continuous')) await trilha.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    } catch (_) {}
+    // Leitor nativo do navegador (Android) + jsQR SEMPRE juntos: em vários Android o
+    // BarcodeDetector existe mas nunca acha nada (sem dar erro). Só ele = nunca lia.
     let detector = null;
-    if ('BarcodeDetector' in window) { try { detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (_) {} }
+    if ('BarcodeDetector' in window) {
+      try {
+        const formatos = window.BarcodeDetector.getSupportedFormats ? await window.BarcodeDetector.getSupportedFormats() : ['qr_code'];
+        if (formatos.includes('qr_code')) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch (_) {}
+    }
+    G.carregarScript(G.LIB.jsqr).catch(() => {});   // já vai baixando
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let quadro = 0;
     const passo = async () => {
       if (parado) return;
       try {
         let txt = null;
         if (video.readyState >= 2) {
+          quadro++;
           if (detector) {
             try { const c = await detector.detect(video); if (c[0]) txt = c[0].rawValue; } catch (_) { detector = null; }
           }
-          if (!detector && !txt) {
-            if (!window.jsQR) await G.carregarScript(G.LIB.jsqr);
+          if (!txt && window.jsQR) {
             const w = video.videoWidth, h = video.videoHeight;
             if (w && h) {
-              const esc = Math.min(1, 640 / Math.max(w, h));
+              // alterna o tamanho: 800 px lê QR pequeno/longe, 480 px lê QR grande/perto
+              const lado = quadro % 2 ? 800 : 480;
+              const esc = Math.min(1, lado / Math.max(w, h));
               canvas.width = Math.round(w * esc); canvas.height = Math.round(h * esc);
               ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
               const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-              const r = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+              const r = window.jsQR(img.data, img.width, img.height, { inversionAttempts: quadro % 4 === 3 ? 'attemptBoth' : 'dontInvert' });
               if (r) txt = r.data;
             }
           }
