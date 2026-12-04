@@ -93,7 +93,12 @@
     // =================================================================
     async function carregarUsuarios() {
       // Contas internas dos celulares pareados (cel-…) não aparecem aqui: são geridas em Celulares.
-      D.usuarios = (await G.q(G.sb.from('gaiola_usuarios').select('*').order('nome'))).filter((u) => !/^cel-/.test(u.usuario));
+      const [us, cargos] = await Promise.all([
+        G.q(G.sb.from('gaiola_usuarios').select('*').order('nome')),
+        G.q(G.sb.from('gaiola_usuario_cargo').select('usuario_id, cargo')),
+      ]);
+      const cargoDe = new Map(cargos.map((c) => [c.usuario_id, c.cargo]));
+      D.usuarios = us.filter((u) => !/^cel-/.test(u.usuario)).map((u) => ({ ...u, cargo: cargoDe.get(u.id) || '' }));
     }
     async function abaUsuarios(sec) {
       await carregarUsuarios();
@@ -111,10 +116,10 @@
       const busca = G.$('[data-busca]', sec);
       const desenhar = () => {
         const t = busca.value.trim().toLowerCase();
-        const lista = D.usuarios.filter((u) => !t || u.nome.toLowerCase().includes(t) || u.usuario.includes(t));
+        const lista = D.usuarios.filter((u) => !t || u.nome.toLowerCase().includes(t) || u.usuario.includes(t) || u.cargo.toLowerCase().includes(t));
         G.$('tbody', sec).innerHTML = lista.length ? lista.map((u) => `
           <tr class="${u.ativo ? '' : 'inativo'}">
-            <td><strong>${G.esc(u.nome)}</strong>${u.id === eu.id ? ' <span class="muted pequeno">(você)</span>' : ''}</td>
+            <td><strong>${G.esc(u.nome)}</strong>${u.id === eu.id ? ' <span class="muted pequeno">(você)</span>' : ''}${u.cargo ? `<span class="sub">${G.esc(u.cargo)}</span>` : ''}</td>
             <td class="mono">${G.esc(u.usuario)}</td>
             <td><div class="linha" style="gap:4px">${u.perfis.map(seloPerfil).join('')}</div></td>
             <td>${u.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo vermelho">Bloqueado</span>'}</td>
@@ -149,6 +154,10 @@
           </label>
         </div>
         ${novo ? '<p class="muted pequeno" style="margin-top:4px">Usuário: 3 a 30 letras minúsculas, números, ponto, traço ou _ (sem espaço).</p>' : ''}
+        <label class="campo" style="margin-top:12px"><span>Cargo <small class="muted" style="font-weight:400">(opcional)</small></span>
+          <input class="input" data-f="cargo" maxlength="40" placeholder="Ex.: Líder gabaritagem" value="${G.esc(u ? u.cargo || '' : '')}">
+          <small>Aparece embaixo do nome, no topo das telas. Não muda o que a pessoa pode fazer: isso são os perfis.</small>
+        </label>
         <label class="campo" style="margin-top:12px"><span>${novo ? 'PIN (6 números)' : 'Novo PIN (deixe vazio para manter o atual)'}</span>
           <div class="linha" style="flex-wrap:nowrap">
             <input class="input mono" data-f="pin" inputmode="numeric" maxlength="6" autocomplete="off" value="${novo ? pinAleatorio() : ''}">
@@ -185,7 +194,11 @@
               if (novo) {
                 const usuario = val('usuario').toLowerCase();
                 if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error('Usuário: de 3 a 30 letras minúsculas, números, ponto, traço ou _.');
-                await G.funcao('gaiola-usuarios', { acao: 'criar', usuario, nome, pin, perfis });
+                const r = await G.funcao('gaiola-usuarios', { acao: 'criar', usuario, nome, pin, perfis });
+                if (val('cargo') && r && r.id) {
+                  try { await G.rpc('gaiola_definir_cargo', { p_usuario: r.id, p_cargo: val('cargo') }); }
+                  catch (e) { G.toast('Usuário criado, mas o cargo não foi salvo: ' + e.message, 'erro', 8000); }
+                }
                 await carregarUsuarios();
                 redesenhar();
                 G.modal({
@@ -200,6 +213,7 @@
                 const body = { acao: 'alterar', id: u.id, nome, perfis, ativo };
                 if (pin) body.pin = pin;
                 await G.funcao('gaiola-usuarios', body);
+                if (val('cargo') !== (u.cargo || '')) await G.rpc('gaiola_definir_cargo', { p_usuario: u.id, p_cargo: val('cargo') });
                 await carregarUsuarios();
                 redesenhar();
                 G.toast(pin ? 'Salvo. Novo PIN: ' + pin : 'Usuário salvo.', 'ok', pin ? 8000 : 3200);

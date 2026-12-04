@@ -31,6 +31,7 @@ Entre em `/admin.html` com o **usuário** (sem o `@gaiolas.local`) e o **PIN**.
 
 ## Criar usuário
 Admin → **Usuários** → **+ Novo usuário**: login, nome, PIN (o botão *Gerar* sugere um) e perfis.
+- **Cargo** (opcional, ex.: *Líder gabaritagem*): aparece embaixo do nome no topo, no lugar da lista de perfis. Só exibição; quem manda no acesso são os perfis. Fica em `gaiola_usuario_cargo` (`sql/cargo_usuario.sql`).
 - Operador: o perfil do setor (`Produção`, `Esmaltação`, `Expedição`), pode ter mais de um.
 - `PCP` e `Gerência`: entram de qualquer aparelho, sem pareamento.
 - `Admin`: faz tudo.
