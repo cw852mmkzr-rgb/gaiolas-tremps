@@ -92,7 +92,7 @@
       app.innerHTML = `<div class="tela-centro"><h1>Sem conexão</h1><p class="muted">${G.esc(e.message)}</p></div>`;
       return setTimeout(() => location.reload(), 30000);
     }
-    if (!eu) return G.telaLogin(app, { titulo: 'Telão da Expedição', subtitulo: 'Entre com um usuário da Gerência', aoEntrar: () => location.reload() });
+    if (!eu) return G.telaLogin(app, { titulo: 'Telão da Expedição', subtitulo: 'Entre com um usuário da Gerência', aoEntrar: () => location.replace('./') });
     if (!G.podeVer(eu, 'telao.html')) {
       app.innerHTML = `<div class="tela-centro"><h1>Sem acesso ao telão</h1><p class="muted">O telão usa um usuário com perfil Gerência.</p><button class="btn" id="sair">Trocar usuário</button></div>`;
       return G.$('#sair').addEventListener('click', () => G.sair());

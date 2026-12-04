@@ -595,7 +595,8 @@
     }
     if (!eu) {
       cabecalho.innerHTML = '';
-      G.telaLogin(conteudo, { titulo, aoEntrar: () => location.reload() });
+      // Quem entra sempre cai no menu inicial (pedido 04/12), seja qual for a tela do login.
+      G.telaLogin(conteudo, { titulo, aoEntrar: () => location.replace('./') });
       return null;
     }
     if (horasInativo && (await G.vigiarInatividade(horasInativo))) return null;

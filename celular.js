@@ -253,7 +253,12 @@
     G.telaLogin(app, {
       titulo: d ? d.apelido : '',
       subtitulo: d ? `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.` : 'Use seu usuário e o PIN de 6 números.',
-      aoEntrar: (eu) => { C.eu = eu; C.euCarregado = true; rota(); },
+      aoEntrar: (eu) => {
+        C.eu = eu; C.euCarregado = true;
+        // Fora do celular de setor, quem entra sempre cai no menu inicial (mesmo vindo de um link de gaiola).
+        if (!G.token()) history.replaceState(null, '', location.pathname);
+        rota();
+      },
       rodape: d ? '' : '<button type="button" class="login-parear" data-parear>Celular de setor? Parear com o QR de ativação</button>',
     });
     const bp = G.$('[data-parear]', app);
