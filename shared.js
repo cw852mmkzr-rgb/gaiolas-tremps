@@ -15,6 +15,9 @@
   G.SUPABASE_KEY = 'sb_publishable_GsGJt86tb_ieElxwsI53RA_dcoFLaZV'; // chave pública
   // Domínio FIXO: vai gravado nas tags NFC (que nunca são regravadas). Não mude depois de gravar.
   G.SITE_URL = 'https://gaiolas.robotics100.com.br';
+  G.NOME = 'Gestão Gaiolas NFC';
+  // Símbolo do sistema (gaiola), herda a cor do texto
+  G.LOGO_SVG = '<svg viewBox="22 14 56 64" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round"><rect x="28.5" y="26.5" width="43" height="47" rx="5"/><path d="M39.5 29v42M50 29v42M60.5 29v42M31 50h38"/></g><path d="M42 17h16v7h-4v-3.5h-8V24h-4z" fill="currentColor"/></svg>';
   G.TZ = 'America/Sao_Paulo';
   G.DOMINIO_LOGIN = 'gaiolas.local';
   G.SEM_REDE = 'Sem conexão — nada foi registrado.';
@@ -403,41 +406,62 @@
   // ------------------------------------------------------------------
   // Tela de login (usuário + PIN de 6 números, teclado grande)
   // ------------------------------------------------------------------
-  G.telaLogin = (alvo, { titulo = 'Gaiolas Tremps', subtitulo = 'Entre com seu usuário e PIN', aoEntrar, extra = '' } = {}) => {
+  // titulo = onde a pessoa está entrando (ex.: "Admin", "Esmaltação 01"); a marca é sempre G.NOME
+  G.telaLogin = (alvo, { titulo = '', subtitulo = 'Use seu usuário e o PIN de 6 números.', aoEntrar, extra = '' } = {}) => {
     const msg = sessionStorage.getItem('gaiola_msg_login');
     sessionStorage.removeItem('gaiola_msg_login');
     alvo.innerHTML = `
-      <div class="login">
-        <div class="login-marca">
-          <div class="logo">G</div>
-          <h1>${G.esc(titulo)}</h1>
-          <p class="muted">${G.esc(subtitulo)}</p>
-        </div>
-        ${extra}
-        <div class="card">
-          <div class="aviso erro ${msg ? '' : 'oculto'}" id="lg-erro" role="alert">${G.esc(msg || '')}</div>
-          <label class="campo" style="margin-top:${msg ? '12px' : '0'}">
-            <span>Usuário</span>
-            <input class="input" id="lg-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
-          </label>
-          <div class="campo">
-            <span>PIN</span>
-            <div class="pin-pontos" aria-live="polite" aria-label="PIN digitado">${'<span></span>'.repeat(6)}</div>
-            <div class="teclado">
-              ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="tecla" data-n="${n}">${n}</button>`).join('')}
-              <button type="button" class="tecla fraca" data-limpar>Limpar</button>
-              <button type="button" class="tecla" data-n="0">0</button>
-              <button type="button" class="tecla fraca" data-apagar aria-label="Apagar">⌫</button>
+      <div class="login-tela">
+        <aside class="login-lado">
+          <div class="login-logo"><div class="simbolo">${G.LOGO_SVG}</div><div class="nome">${G.esc(G.NOME)}<small>Tremps</small></div></div>
+          <div class="login-chamada">
+            <h2>Cada gaiola <span>rastreada</span>, da Produção à Expedição.</h2>
+            <p>Encoste o celular na tag e fica registrado quem fez, quando e em qual setor. Sem papel e sem conta à mão.</p>
+            <div class="login-fluxo">
+              <span class="etapa-f" style="--c:#3b82f6"><i></i>Produção</span><span class="liga"></span>
+              <span class="etapa-f" style="--c:#f59e0b"><i></i>Esmaltação</span><span class="liga"></span>
+              <span class="etapa-f" style="--c:#22c55e"><i></i>Expedição</span>
             </div>
           </div>
-          <button class="btn btn-primario btn-grande" id="lg-entrar" style="margin-top:16px">Entrar</button>
+          <div class="login-rodape">Tremps Artefatos de Arame</div>
+        </aside>
+        <div class="login-form">
+          <div class="login-caixa">
+            ${titulo ? `<div class="sobre">${G.esc(titulo)}</div>` : ''}
+            <h1>Entrar</h1>
+            <p class="sub">${G.esc(subtitulo)}</p>
+            ${extra}
+            <div class="aviso erro ${msg ? '' : 'oculto'}" id="lg-erro" role="alert" style="margin-bottom:14px">${G.esc(msg || '')}</div>
+            <label class="campo">
+              <span>Usuário</span>
+              <input class="input" id="lg-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="ex.: joao.silva">
+            </label>
+            <div class="campo">
+              <span>PIN</span>
+              <div class="pin-pontos" aria-live="polite" aria-label="PIN digitado">${'<span></span>'.repeat(6)}</div>
+              <div class="teclado">
+                ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="tecla" data-n="${n}">${n}</button>`).join('')}
+                <button type="button" class="tecla fraca" data-limpar>Limpar</button>
+                <button type="button" class="tecla" data-n="0">0</button>
+                <button type="button" class="tecla fraca" data-apagar aria-label="Apagar">⌫</button>
+              </div>
+            </div>
+            <button class="btn btn-primario btn-grande" id="lg-entrar">Entrar</button>
+            <p class="login-dica">Esqueceu o PIN? Peça um novo ao administrador.</p>
+          </div>
         </div>
       </div>`;
     const usuario = G.$('#lg-usuario', alvo), erro = G.$('#lg-erro', alvo), btn = G.$('#lg-entrar', alvo);
-    const pontos = G.$$('.pin-pontos span', alvo);
+    const caixaPin = G.$('.pin-pontos', alvo), pontos = G.$$('.pin-pontos span', alvo);
     let pin = '', ocupado = false;
-    const desenhar = () => pontos.forEach((p, i) => p.classList.toggle('cheio', i < pin.length));
-    const mostrarErro = (m) => { erro.textContent = m; erro.classList.remove('oculto'); usuario.parentElement.style.marginTop = '12px'; };
+    const desenhar = () => pontos.forEach((p, i) => { p.classList.toggle('cheio', i < pin.length); p.classList.toggle('vez', i === pin.length); });
+    const mostrarErro = (m) => {
+      erro.textContent = m;
+      erro.classList.remove('oculto');
+      caixaPin.classList.remove('erro'); void caixaPin.offsetWidth; caixaPin.classList.add('erro');
+      setTimeout(() => caixaPin.classList.remove('erro'), 450);
+    };
+    desenhar();
     const enviar = async () => {
       if (ocupado) return;
       ocupado = true;
@@ -509,7 +533,7 @@
         <div class="topo-faixa"></div>
         <div class="topo-linha">
           <div class="topo-marca">
-            <div class="logo">G</div>
+            <div class="logo">${G.LOGO_SVG}</div>
             <div class="titulos"><div class="t1">${G.esc(titulo)}</div>${subtitulo ? `<div class="t2">${G.esc(subtitulo)}</div>` : ''}</div>
           </div>
           ${itens.length > 1 ? `<nav class="topo-menu">${itens.map((p) => `<a href="${p.arq}" class="${p.arq === pagina ? 'ativo' : ''}">${G.esc(p.nome)}</a>`).join('')}</nav>` : ''}

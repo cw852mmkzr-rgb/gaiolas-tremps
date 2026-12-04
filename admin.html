@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#334155">
-  <title>Admin · Gaiolas Tremps</title>
+  <title>Admin · Gestão Gaiolas NFC</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
   <link rel="stylesheet" href="shared.css">
@@ -42,7 +42,7 @@
   (async function () {
     'use strict';
     const app = G.$('#app');
-    const eu = await G.abrirPagina({ arq: 'admin.html', titulo: 'Admin · Gaiolas', cabecalho: G.$('#cab'), conteudo: app });
+    const eu = await G.abrirPagina({ arq: 'admin.html', titulo: 'Admin', cabecalho: G.$('#cab'), conteudo: app });
     if (!eu) return;
 
     const D = { usuarios: [], dispositivos: [], gaiolas: [], ciclos: {}, clientes: [], pecas: [], embalagens: [], motivos: [] };

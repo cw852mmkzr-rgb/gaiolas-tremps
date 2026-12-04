@@ -1,4 +1,4 @@
-# Gaiolas Tremps — rastreio por NFC
+# Gestão Gaiolas NFC — Tremps
 
 App web (HTML + JS puro, PWA) que acompanha cada gaiola da Produção até a Expedição.
 Banco: Supabase **gaiolas-nfc** (`sql/gaiolas_nfc.sql`). Hospedagem: **GitHub Pages** (branch `main`, raiz), publicado automaticamente a cada push. Domínio no arquivo `CNAME`; o DNS fica na Zona da HostGator (registro CNAME `gaiolas` → `cw852mmkzr-rgb.github.io`), como os sites da Tremps e da Cromo.

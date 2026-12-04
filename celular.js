@@ -36,7 +36,7 @@
   function desenharCab(eu) {
     const d = G.dispositivo();
     G.cabecalho(cab, {
-      titulo: d ? d.apelido : 'Gaiolas Tremps',
+      titulo: d ? d.apelido : G.NOME,
       subtitulo: d ? 'Celular da ' + G.setorNome(d.setor) : (eu ? 'Celular sem pareamento' : ''),
       menu: false,
       eu,
@@ -166,9 +166,10 @@
 
   function telaEntrar() {
     const d = G.dispositivo();
+    cab.innerHTML = ''; // o login já mostra a marca; sem cabeçalho repetido em cima
     G.telaLogin(app, {
-      titulo: d ? d.apelido : 'Gaiolas Tremps',
-      subtitulo: d ? `Celular da ${G.setorNome(d.setor)} — entre com seu usuário e PIN` : 'Entre com seu usuário e PIN',
+      titulo: d ? d.apelido : '',
+      subtitulo: d ? `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.` : 'Use seu usuário e o PIN de 6 números.',
       aoEntrar: (eu) => { C.eu = eu; C.euCarregado = true; rota(); },
     });
   }

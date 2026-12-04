@@ -1,6 +1,6 @@
 {
-  "name": "Gaiolas Tremps",
-  "short_name": "Gaiolas",
+  "name": "Gestão Gaiolas NFC",
+  "short_name": "Gaiolas NFC",
   "description": "Rastreio das gaiolas por NFC — Tremps",
   "lang": "pt-BR",
   "start_url": "./",

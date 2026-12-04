@@ -72,6 +72,7 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
   background: var(--setor); color: #fff;
   display: grid; place-items: center; font-weight: 800; font-size: .95rem;
 }
+.topo-marca .logo svg { width: 20px; height: 20px; }
 .topo-marca .titulos { min-width: 0; }
 .topo-marca .t1 { font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo-marca .t2 { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -239,20 +240,90 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 @keyframes gira { to { transform: rotate(360deg); } }
 
 /* ------------------------------ Login ------------------------------ */
-.login { max-width: 400px; margin: 0 auto; padding: 24px 16px 40px; }
-.login-marca { text-align: center; margin: 12px 0 20px; }
-.login-marca .logo { width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 10px; background: var(--setor); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; }
-.pin-pontos { display: flex; justify-content: center; gap: 12px; margin: 16px 0; }
-.pin-pontos span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); transition: background-color .1s, border-color .1s; }
-.pin-pontos span.cheio { background: var(--setor); border-color: var(--setor); }
-.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.tecla {
-  appearance: none; border: 1px solid var(--line-2); background: #fff; border-radius: 14px;
-  font: inherit; font-size: 1.6rem; font-weight: 700; color: var(--ink);
-  min-height: 64px; cursor: pointer; touch-action: manipulation; user-select: none;
+/* Marca do sistema: azul da Produção quando o aparelho não tem setor; no celular pareado, a cor do setor */
+body:not([data-setor]) .login-tela { --setor: #1d4ed8; --setor-claro: #dbeafe; }
+/* o login ocupa a tela toda, mesmo dentro do container da página */
+.pagina:has(> .login-tela), .painel:has(> .login-tela) { max-width: none; padding: 0; }
+.login-tela { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .login-tela { grid-template-columns: minmax(380px, 1.05fr) minmax(0, 1fr); min-height: 100dvh; }
 }
-.tecla:active { background: var(--setor-claro); border-color: var(--setor); }
-.tecla.fraca { font-size: 1rem; color: var(--muted); }
+/* Painel da marca (escuro, sempre) */
+.login-lado {
+  position: relative; overflow: hidden; color: #e2e8f0;
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--setor) 55%, transparent) 0%, transparent 55%),
+    linear-gradient(160deg, #0b1220 0%, #0f1b33 60%, #0b1220 100%);
+  display: flex; flex-direction: column; padding: 18px 20px;
+}
+/* ondas de NFC ao fundo */
+.login-lado::after {
+  content: ""; position: absolute; right: -180px; bottom: -180px; width: 520px; height: 520px; border-radius: 50%; pointer-events: none;
+  background: repeating-radial-gradient(circle, rgba(147, 197, 253, .14) 0 1.5px, transparent 1.5px 44px);
+  -webkit-mask-image: radial-gradient(circle, #000 35%, transparent 70%); mask-image: radial-gradient(circle, #000 35%, transparent 70%);
+}
+.login-logo { display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+.login-logo .simbolo {
+  width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: var(--setor); box-shadow: 0 6px 20px color-mix(in srgb, var(--setor) 45%, transparent), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.login-logo .simbolo svg { width: 26px; height: 26px; }
+.login-logo .nome { font-weight: 800; font-size: 1.05rem; letter-spacing: -.01em; color: #fff; line-height: 1.15; }
+.login-logo .nome small { display: block; font-weight: 600; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #93c5fd; }
+.login-chamada { display: none; position: relative; z-index: 1; }
+.login-fluxo { display: none; position: relative; z-index: 1; }
+.login-rodape { display: none; position: relative; z-index: 1; }
+@media (min-width: 900px) {
+  .login-lado { padding: 40px 48px; justify-content: space-between; }
+  .login-logo .simbolo { width: 52px; height: 52px; border-radius: 14px; }
+  .login-logo .simbolo svg { width: 30px; height: 30px; }
+  .login-logo .nome { font-size: 1.2rem; }
+  .login-chamada { display: block; max-width: 30rem; }
+  .login-chamada h2 { font-size: clamp(2rem, 3.2vw, 2.9rem); line-height: 1.08; letter-spacing: -.025em; color: #fff; font-weight: 800; text-wrap: balance; }
+  .login-chamada h2 span { color: #93c5fd; }
+  .login-chamada p { margin-top: 14px; font-size: 1.05rem; color: #cbd5e1; max-width: 26rem; text-wrap: pretty; }
+  .login-fluxo { display: flex; align-items: center; gap: 0; margin-top: 30px; }
+  .login-fluxo .etapa-f { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 700; color: #e2e8f0;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 7px 12px; backdrop-filter: blur(4px); }
+  .login-fluxo .etapa-f i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+  .login-fluxo .liga { width: 22px; height: 2px; background: linear-gradient(90deg, rgba(255,255,255,.1), rgba(255,255,255,.35), rgba(255,255,255,.1)); }
+  .login-rodape { display: block; font-size: .8rem; color: #64748b; }
+}
+/* Formulário */
+.login-form { display: flex; align-items: flex-start; justify-content: center; padding: 22px 16px 40px; background: var(--bg); }
+@media (min-width: 900px) { .login-form { align-items: center; padding: 40px; } }
+.login-caixa { width: 100%; max-width: 400px; }
+.login-caixa .sobre { font-size: .75rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--setor); }
+.login-caixa h1 { font-size: 1.75rem; letter-spacing: -.02em; margin-top: 4px; }
+.login-caixa .sub { color: var(--muted); margin-top: 4px; margin-bottom: 20px; }
+.login-caixa .input { min-height: 52px; border-radius: 12px; font-size: 1.05rem; padding: 12px 14px; background: var(--card); }
+.login-caixa .campo > span { font-size: .8rem; letter-spacing: .02em; }
+.login-caixa .campo + .campo { margin-top: 18px; }
+.pin-pontos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 0 0 14px; }
+.pin-pontos span {
+  height: 52px; border-radius: 12px; border: 1.5px solid var(--line-2); background: var(--card);
+  display: grid; place-items: center; transition: border-color .12s, box-shadow .12s, transform .12s;
+}
+.pin-pontos span::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); transform: scale(0); transition: transform .14s cubic-bezier(.2, .9, .3, 1.4); }
+.pin-pontos span.cheio::after { transform: scale(1); }
+.pin-pontos span.vez { border-color: var(--setor); box-shadow: 0 0 0 4px color-mix(in srgb, var(--setor) 18%, transparent); }
+.pin-pontos.erro span { border-color: var(--vermelho); animation: treme .35s; }
+@keyframes treme { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tecla {
+  appearance: none; border: 0; background: var(--card); border-radius: 14px;
+  font: inherit; font-size: 1.55rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+  min-height: 62px; cursor: pointer; touch-action: manipulation; user-select: none;
+  box-shadow: 0 1px 0 var(--line-2), 0 1px 2px rgba(15, 23, 42, .06); transition: transform .08s, background-color .12s;
+}
+.tecla:hover { background: color-mix(in srgb, var(--card) 92%, var(--setor)); }
+.tecla:active { transform: scale(.96); background: var(--setor-claro); }
+.tecla.fraca { font-size: .95rem; font-weight: 600; color: var(--muted); background: transparent; box-shadow: none; }
+@media (min-width: 900px) { .tecla { min-height: 54px; font-size: 1.35rem; } }
+.login-caixa #lg-entrar { margin-top: 18px; min-height: 56px; border-radius: 14px; font-size: 1.08rem; letter-spacing: .01em;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--setor) 30%, transparent); }
+.login-dica { margin-top: 14px; font-size: .82rem; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .pin-pontos span::after, .pin-pontos.erro span, .tecla { transition: none; animation: none; } }
 
 /* ------------------------------ Celular (index) ------------------------------ */
 .faixa-setor { background: var(--setor); color: #fff; padding: 14px 16px; }
