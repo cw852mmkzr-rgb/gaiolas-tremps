@@ -26,6 +26,8 @@
   G.LIB = {
     qrcode: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
     jsqr: 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+    chart: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+    xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
   };
 
   G.sb = window.supabase.createClient(G.SUPABASE_URL, G.SUPABASE_KEY, {
@@ -121,6 +123,74 @@
   };
   G.fmtHora = (d) => (d ? fH.format(new Date(d)) : '—');
   G.hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date());
+  G.somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  G.inicioDia = (iso) => `${iso}T00:00:00-03:00`;   // São Paulo não tem horário de verão desde 2019
+  G.diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
+  // Períodos dos relatórios, com o período anterior equivalente para comparar
+  G.periodo = (tipo, iniP, fimP) => {
+    const hoje = G.hojeSP();
+    const [a, m, d] = hoje.split('-').map(Number);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const fimMes = (ano, mes) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+    let ini, fim = hoje, aIni, aFim, nome;
+    if (tipo === 'hoje') { ini = hoje; aIni = aFim = G.somaDias(hoje, -1); nome = 'Hoje'; }
+    else if (tipo === 'semana') {
+      const dow = new Date(hoje + 'T12:00:00Z').getUTCDay();
+      ini = G.somaDias(hoje, -((dow + 6) % 7));
+      aIni = G.somaDias(ini, -7); aFim = G.somaDias(hoje, -7); nome = 'Esta semana';
+    } else if (tipo === 'mes') {
+      ini = `${a}-${p2(m)}-01`;
+      const am = m === 1 ? 12 : m - 1, aa = m === 1 ? a - 1 : a;
+      aIni = `${aa}-${p2(am)}-01`; aFim = `${aa}-${p2(am)}-${p2(Math.min(d, fimMes(aa, am)))}`; nome = 'Este mês';
+    } else if (tipo === 'ano') {
+      ini = `${a}-01-01`; aIni = `${a - 1}-01-01`; aFim = `${a - 1}-${p2(m)}-${p2(Math.min(d, fimMes(a - 1, m)))}`; nome = 'Este ano';
+    } else {
+      ini = iniP; fim = fimP;
+      if (ini > fim) [ini, fim] = [fim, ini];
+      const n = G.diasEntre(ini, fim) + 1;
+      aIni = G.somaDias(ini, -n); aFim = G.somaDias(ini, -1); nome = 'Personalizado';
+    }
+    const rot = (x, y) => (x === y ? G.fmtData(x) : `${G.fmtData(x)} a ${G.fmtData(y)}`);
+    return { tipo, nome, ini, fim, rotulo: rot(ini, fim), dias: G.diasEntre(ini, fim) + 1, anterior: { ini: aIni, fim: aFim, rotulo: rot(aIni, aFim) } };
+  };
+  // Seletor de período (Hoje/Semana/Mês/Ano/datas). Guarda na URL (?p=mes ou ?de=…&ate=…).
+  G.controlePeriodo = (alvo, { padrao = 'mes', aoMudar }) => {
+    const u = new URLSearchParams(location.search);
+    let tipo = u.get('de') && u.get('ate') ? 'personalizado' : (u.get('p') || padrao);
+    let de = u.get('de') || G.hojeSP(), ate = u.get('ate') || G.hojeSP();
+    alvo.innerHTML = `<div class="periodo">
+      ${[['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês'], ['ano', 'Ano']].map(([k, t]) => `<button class="btn btn-pequeno" data-p="${k}">${t}</button>`).join('')}
+      <span class="periodo-datas"><input class="input" type="date" data-de max="${G.hojeSP()}"> <span class="muted">a</span> <input class="input" type="date" data-ate max="${G.hojeSP()}"></span>
+      <span class="muted pequeno" data-comp></span>
+    </div>`;
+    const inDe = G.$('[data-de]', alvo), inAte = G.$('[data-ate]', alvo);
+    const atual = () => G.periodo(tipo, de, ate);
+    const aplicar = () => {
+      const p = atual();
+      G.$$('[data-p]', alvo).forEach((b) => b.classList.toggle('btn-primario', b.dataset.p === tipo));
+      inDe.value = p.ini; inAte.value = p.fim;
+      G.$('[data-comp]', alvo).textContent = `Comparando com ${p.anterior.rotulo}`;
+      const q = new URLSearchParams(location.search);
+      ['p', 'de', 'ate'].forEach((k) => q.delete(k));
+      if (tipo === 'personalizado') { q.set('de', p.ini); q.set('ate', p.fim); } else q.set('p', tipo);
+      history.replaceState(null, '', '?' + q.toString());
+      aoMudar && aoMudar(p);
+    };
+    G.$$('[data-p]', alvo).forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.p; aplicar(); }));
+    const datas = () => { if (inDe.value && inAte.value) { tipo = 'personalizado'; de = inDe.value; ate = inAte.value; aplicar(); } };
+    inDe.addEventListener('change', datas);
+    inAte.addEventListener('change', datas);
+    aplicar();
+    return { periodo: atual };
+  };
+  // Comparação com o período anterior: seta + % + valor anterior (nunca só cor)
+  G.deltaHTML = (a, b, { maiorEhBom = true, fmt = G.fmtNum } = {}) => {
+    if (!b) return a ? '<span class="muted">sem base no período anterior</span>' : '<span class="muted">igual ao anterior (0)</span>';
+    const pct = ((a - b) / b) * 100;
+    if (Math.abs(pct) < 0.5) return `<span class="muted">igual ao anterior (${fmt(b)})</span>`;
+    const bom = (pct > 0) === maiorEhBom;
+    return `<span class="${bom ? 'delta-bom' : 'delta-ruim'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(0)}%</span> <span class="muted">vs ${fmt(b)}</span>`;
+  };
   G.haQuanto = (d) => {
     if (!d) return '—';
     const s = Math.max(0, (Date.now() - new Date(d).getTime()) / 1000);
@@ -193,6 +263,16 @@
     if (r.error) throw new Error(G.msgErro(r.error));
     return r.data;
   };
+  // Todas as linhas (o banco devolve no máximo 1000 por vez): G.todos(() => G.sb.from('x').select('*').eq(...))
+  G.todos = async (montar) => {
+    const tam = 1000;
+    let out = [];
+    for (let i = 0; ; i += tam) {
+      const parte = await G.q(montar().range(i, i + tam - 1));
+      out = out.concat(parte);
+      if (parte.length < tam) return out;
+    }
+  };
   G.funcao = async (nome, body) => {
     if (!navigator.onLine) throw new Error(G.SEM_REDE);
     const { data, error } = await G.sb.functions.invoke(nome, { body });
@@ -203,6 +283,34 @@
     }
     if (data && data.error) throw new Error(data.error);
     return data;
+  };
+
+  // ------------------------------------------------------------------
+  // Linha do tempo de um lote. eventos: [{ setor, responsavel, acao, dados, alteracoes, motivo, em, celular? }]
+  // ------------------------------------------------------------------
+  G.linhaTempoHTML = (eventos, { maisNovoPrimeiro = true } = {}) => {
+    const ev = (eventos || []).slice();
+    if (maisNovoPrimeiro) ev.reverse();
+    if (!ev.length) return '<p class="muted">Sem registros.</p>';
+    const corSetor = (s) => (G.SETORES[s] ? G.SETORES[s].cor : '#334155');
+    return `<ol class="linha-tempo">${ev.map((e) => {
+      const d = e.dados || {};
+      const alt = (e.alteracoes || []).map((a) => `<div class="alteracao">${G.esc(G.CAMPOS[a.campo] || a.campo)}: <s>${G.esc(a.de)}</s> → <strong>${G.esc(a.para)}</strong></div>`).join('');
+      let extra = '';
+      if (e.acao === 'abrir' && d.cliente) extra = `<div class="pequeno">${G.esc(d.cliente)} · ${G.esc(d.codigo_peca)} · ${G.fmtNum(d.quantidade)} pç · ${d.destino === 'jatear' ? 'Jatear' : 'Esmaltar'}</div>`;
+      if (e.acao === 'registrar_externa' && d.cliente) extra = `<div class="pequeno">${G.esc(d.cliente)} · ${G.esc(d.codigo_peca)} · ${G.fmtNum(d.quantidade)} pç</div>`;
+      if (e.acao === 'recusar' && d.campos) extra = `<div class="pequeno">Campos: ${d.campos.map((k) => G.esc(G.CAMPOS[k] || k)).join(', ')}</div>`;
+      if (e.acao === 'expedir') extra = `<div class="pequeno">Chegou ${G.fmtNum(d.recebido)} (embalado ${G.fmtNum(d.embalado_da_gaiola)} + sobra ${G.fmtNum(d.sobra_gerada)})${d.sobra_usada ? ` · usou ${G.fmtNum(d.sobra_usada)} do estoque` : ''}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}${d.excesso ? ` · a mais ${G.fmtNum(d.excesso)}` : ''}</div>`;
+      if (e.acao === 'justificar' && d.itens) extra = `<div class="pequeno">${d.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(d.total)} pç</div>`;
+      if (e.acao === 'corrigir_quantidade') extra = `<div class="pequeno">Nova quantidade ${G.fmtNum(d.quantidade)}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}</div>`;
+      if (e.acao === 'situacao_gaiola' && d.situacao) extra = `<div class="pequeno">Situação: ${G.esc(d.situacao)}</div>`;
+      return `<li style="--cor:${['recusar', 'cancelar'].includes(e.acao) ? 'var(--vermelho)' : corSetor(e.setor)}">
+        <div><strong>${G.esc(G.ACOES[e.acao] || e.acao)}</strong></div>
+        <div class="quando">${G.fmtDataHora(e.em)} · ${G.esc(G.setorNome(e.setor))}${e.responsavel ? ' · ' + G.esc(e.responsavel) : ''}${e.celular ? ' · ' + G.esc(e.celular) : ''}</div>
+        ${e.motivo ? `<div class="pequeno">Motivo: ${G.esc(e.motivo)}</div>` : ''}
+        ${extra}${alt}
+      </li>`;
+    }).join('')}</ol>`;
   };
 
   // ------------------------------------------------------------------
@@ -382,9 +490,9 @@
     { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: true },
     { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: true },
-    { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: false },
-    { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: false },
-    { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: true },
+    { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: true },
+    { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'telao.html', nome: 'Telão', perfis: ['gerencia'], pronta: true },
     { arq: 'admin.html', nome: 'Admin', perfis: [], pronta: true },
   ];

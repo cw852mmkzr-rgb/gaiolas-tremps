@@ -18,7 +18,9 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 | `/telao.html` | TV da Expedição (usuário Gerência) | Alterna "ao vivo" e "histórico do dia" a cada `telao_troca_segundos`. Nunca sai sozinho; para trocar de usuário, toque duas vezes no relógio |
 | `/folha.html` | PCP (Gerência só vê) | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
 | `/pcp.html` | PCP (Gerência só vê) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado |
-| `/historico.html`, `/perdas.html`, `/relatorios.html` | PCP e Gerência | *(fase 5)* |
+| `/historico.html?g=ART-0001` ou `?ciclo=…` | PCP e Gerência | Tudo de uma gaiola ou lote: original × final, números, tempos, foto da etiqueta azul, erros, justificativas, estoque e linha do tempo com o celular de cada ação |
+| `/perdas.html` | PCP e Gerência | Perda real por motivo/peça/cliente, erros de etiqueta (quem errou, deixou passar, achou e corrigiu), correções de "a mais" e pendências agora |
+| `/relatorios.html` | PCP e Gerência | Período com comparação ao anterior, produção e tendência, ranking de peças, perdas e retrabalho, lead time, programado × realizado, sobras paradas, busca de peça, PDF e Excel |
 
 ## Primeiro acesso
 O primeiro admin já existe (usuário `eduardo`). Se precisar criar outro do zero:

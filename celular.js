@@ -535,24 +535,7 @@
     return ev.length ? ev[ev.length - 1] : c.aberto_em;
   }
 
-  function linhaTempo(c) {
-    const ev = (c.eventos || []).slice().reverse();
-    if (!ev.length) return '<p class="muted">Sem registros.</p>';
-    const corSetor = (s) => (G.SETORES[s] ? G.SETORES[s].cor : '#334155');
-    return `<ol class="linha-tempo">${ev.map((e) => {
-      const alt = (e.alteracoes || []).map((a) => `<div class="alteracao">${G.esc(G.CAMPOS[a.campo] || a.campo)}: <s>${G.esc(a.de)}</s> → <strong>${G.esc(a.para)}</strong></div>`).join('');
-      let extra = '';
-      if (e.acao === 'recusar' && e.dados && e.dados.campos) extra = `<div class="pequeno">Campos: ${e.dados.campos.map((k) => G.esc(G.CAMPOS[k] || k)).join(', ')}</div>`;
-      if (e.acao === 'expedir' && e.dados) extra = `<div class="pequeno">Chegou ${G.fmtNum(e.dados.recebido)} (embalado ${G.fmtNum(e.dados.embalado_da_gaiola)} + sobra ${G.fmtNum(e.dados.sobra_gerada)})${e.dados.falta ? ` · falta ${G.fmtNum(e.dados.falta)}` : ''}${e.dados.excesso ? ` · a mais ${G.fmtNum(e.dados.excesso)}` : ''}</div>`;
-      if (e.acao === 'justificar' && e.dados && e.dados.itens) extra = `<div class="pequeno">${e.dados.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(e.dados.total)} pç</div>`;
-      return `<li style="--cor:${['recusar', 'cancelar'].includes(e.acao) ? 'var(--vermelho)' : corSetor(e.setor)}">
-        <div><strong>${G.esc(G.ACOES[e.acao] || e.acao)}</strong></div>
-        <div class="quando">${G.fmtDataHora(e.em)} · ${G.esc(G.setorNome(e.setor))}${e.responsavel ? ' · ' + G.esc(e.responsavel) : ''}</div>
-        ${e.motivo ? `<div class="pequeno">Motivo: ${G.esc(e.motivo)}</div>` : ''}
-        ${extra}${alt}
-      </li>`;
-    }).join('')}</ol>`;
-  }
+  const linhaTempo = (c) => G.linhaTempoHTML(c.eventos);
 
   function dadosCiclo(c) {
     const linhas = [

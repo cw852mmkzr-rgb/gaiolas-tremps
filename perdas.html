@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Perdas · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .barra-topo { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .secao { margin-top: 18px; }
+    .secao > h2 { margin-bottom: 4px; }
+    .secao > p.muted { margin-bottom: 10px; }
+    .tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 1000px) { .tres { grid-template-columns: minmax(0, 1fr); } }
+    .tres > * { min-width: 0; }
+    .tabela td.barra { width: 24%; }
+    .tres .tabela th, .tres .tabela td { padding: 8px 8px; }
+    .tres .barra-inline { min-width: 36px; }
+    .linha-lote { cursor: pointer; }
+    .atrasado td { background: #fff5f5; }
+    .kpi-tile.perda b { color: #b91c1c; }
+    @media print { .topo, .nao-imprimir { display: none !important; } body { background: #fff; } .card, .kpi-tile, .tabela-wrap { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina"><div class="tela-centro"><span class="carregando"></span></div></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'perdas.html', titulo: 'Perdas e erros', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+
+    app.innerHTML = `
+      <div class="barra-topo"><div data-periodo class="nao-imprimir"></div><button class="btn btn-pequeno nao-imprimir" data-imprimir>Imprimir / PDF</button></div>
+      <h1 data-titulo style="margin-bottom:12px"></h1>
+      <div class="aviso erro oculto" data-erro></div>
+      <div data-conteudo><div class="vazio"><span class="carregando"></span></div></div>`;
+    G.$('[data-imprimir]', app).addEventListener('click', () => window.print());
+    const conteudo = G.$('[data-conteudo]', app);
+    let limiteHoras = 4, pedido = 0;
+    try {
+      const p = await G.q(G.sb.from('gaiola_parametros').select('valor').eq('chave', 'justificativa_pendente_horas').maybeSingle());
+      if (p && Number(p.valor) > 0) limiteHoras = Number(p.valor);
+    } catch (_) {}
+
+    const soma = (ls, f) => ls.reduce((s, x) => s + (Number(typeof f === 'function' ? f(x) : x[f]) || 0), 0);
+    const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1).replace('.', ',')}%` : '—');
+    const agrupar = (ls, chave, valor) => {
+      const m = new Map();
+      ls.forEach((x) => { const k = chave(x) || '—'; const g = m.get(k) || { nome: k, v: 0, n: 0 }; g.v += valor(x); g.n++; m.set(k, g); });
+      return [...m.values()].sort((a, b) => b.v - a.v);
+    };
+    const barra = (v, max, cor) => `<div class="barra-inline" style="--c:${cor}"><i style="width:${max ? Math.max(2, (v / max) * 100) : 0}%"></i></div>`;
+
+    async function carregar(p) {
+      const meu = ++pedido;
+      G.$('[data-titulo]', app).textContent = `Perdas e erros — ${p.rotulo}`;
+      conteudo.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
+      const ini = G.inicioDia(p.ini), fim = G.inicioDia(G.somaDias(p.fim, 1));
+      const iniA = G.inicioDia(p.anterior.ini), fimA = G.inicioDia(G.somaDias(p.anterior.fim, 1));
+      try {
+        const lote = 'gaiola_ciclos(id, codigo, gaiola, origem, cliente, codigo_peca, quantidade)';
+        const [justs, justsAnt, erros, expedidos, pend] = await Promise.all([
+          G.todos(() => G.sb.from('gaiola_justificativas').select(`*, ${lote}`).gte('criado_em', ini).lt('criado_em', fim)),
+          G.todos(() => G.sb.from('gaiola_justificativas').select('quantidade').gte('criado_em', iniA).lt('criado_em', fimA)),
+          G.todos(() => G.sb.from('gaiola_erros').select(`*, ${lote}`).gte('detectado_em', ini).lt('detectado_em', fim).order('detectado_em', { ascending: false })),
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, cliente, codigo_peca, quantidade, recebido, sobra_gerada, falta').gte('expedicao_em', ini).lt('expedicao_em', fim)),
+          G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, falta, falta_justificada, recebido, aberto_em, expedicao_em').in('status', ['correcao_producao', 'correcao_quantidade', 'pendente_justificativa'])),
+        ]);
+        if (meu !== pedido) return;
+        G.$('[data-erro]', app).classList.add('oculto');
+        desenhar({ p, justs, justsAnt, erros, expedidos, pend });
+      } catch (e) {
+        if (meu !== pedido) return;
+        conteudo.innerHTML = '';
+        G.$('[data-erro]', app).textContent = e.message;
+        G.$('[data-erro]', app).classList.remove('oculto');
+      }
+    }
+
+    function desenhar({ p, justs, justsAnt, erros, expedidos, pend }) {
+      const perda = soma(justs, 'quantidade'), perdaAnt = soma(justsAnt, 'quantidade');
+      const previstoExp = soma(expedidos, 'quantidade');
+      const sobra = soma(expedidos, 'sobra_gerada');
+      const faltaPend = soma(pend.filter((c) => c.status === 'pendente_justificativa'), (c) => (c.falta || 0) - (c.falta_justificada || 0));
+      const ehAMais = (r) => r.campo === 'quantidade' && r.detectado_setor === 'expedicao' && /^Chegaram/.test(r.motivo || '');
+      const errosEtiqueta = erros.filter((r) => !ehAMais(r));
+      const aMais = erros.filter(ehAMais);
+      const lc = (x) => x.gaiola_ciclos || {};
+
+      const porMotivo = agrupar(justs, (j) => j.motivo_nome, (j) => j.quantidade);
+      const previstoPorPeca = new Map(), previstoPorCliente = new Map();
+      expedidos.forEach((c) => {
+        previstoPorPeca.set(c.codigo_peca, (previstoPorPeca.get(c.codigo_peca) || 0) + c.quantidade);
+        previstoPorCliente.set(c.cliente, (previstoPorCliente.get(c.cliente) || 0) + c.quantidade);
+      });
+      const porPeca = agrupar(justs, (j) => lc(j).codigo_peca, (j) => j.quantidade);
+      const porCliente = agrupar(justs, (j) => lc(j).cliente, (j) => j.quantidade);
+      const VERM = '#e34948';
+      const tabelaGrupo = (titulo, grupos, base) => `<div class="card"><h3 style="margin-bottom:8px">${titulo}</h3>${grupos.length ? `<div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>${titulo.replace('Por ', '')}</th><th class="num">Peças</th><th class="num" title="${base ? '% sobre o previsto que chegou na Expedição' : '% do total da perda'}">%</th><th></th></tr></thead>
+        <tbody>${grupos.map((g) => `<tr><td>${G.esc(g.nome)}</td><td class="num"><strong>${G.fmtNum(g.v)}</strong></td>
+          <td class="num">${base ? pct(g.v, base.get(g.nome)) : pct(g.v, perda)}</td><td class="barra">${barra(g.v, grupos[0].v, VERM)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhuma perda.</div>'}</div>`;
+
+      const agora = Date.now();
+      const desdePend = (c) => (c.status === 'correcao_producao' ? c.aberto_em : c.expedicao_em);
+      const pendOrd = pend.slice().sort((a, b) => String(desdePend(a)).localeCompare(String(desdePend(b))));
+
+      conteudo.innerHTML = `
+        <div class="kpis">
+          <div class="kpi-tile perda"><span>Perda real</span><b>${G.fmtNum(perda)}</b><small>${G.deltaHTML(perda, perdaAnt, { maiorEhBom: false })}</small></div>
+          <div class="kpi-tile"><span>% de perda</span><b>${pct(perda, previstoExp)}</b><small>sobre ${G.fmtNum(previstoExp)} pç previstas que chegaram na Expedição</small></div>
+          <div class="kpi-tile"><span>Falta sem justificar (agora)</span><b>${G.fmtNum(faltaPend)}</b><small>${pend.filter((c) => c.status === 'pendente_justificativa').length} lote(s) — ainda não é perda</small></div>
+          <div class="kpi-tile"><span>Sobra de embalagem</span><b>${G.fmtNum(sobra)}</b><small>foi para o estoque — <strong>não é perda</strong></small></div>
+          <div class="kpi-tile"><span>Erros de etiqueta</span><b>${errosEtiqueta.length}</b><small>${new Set(errosEtiqueta.map((r) => r.ciclo_id)).size} lote(s)</small></div>
+          <div class="kpi-tile"><span>"A mais"</span><b>${aMais.length}</b><small>${G.fmtNum(aMais.reduce((s, r) => s + Math.max(0, Number((r.motivo.match(/Chegaram (\d+)/) || [])[1]) || 0), 0))} pç a mais no total</small></div>
+        </div>
+
+        <div class="secao"><h2>Perda real</h2><p class="muted pequeno">Faltas justificadas pela Esmaltação no período. O % por peça e por cliente é sobre o previsto dos lotes daquela peça/cliente que chegaram na Expedição no período.</p>
+          <div class="tres">${tabelaGrupo('Por motivo', porMotivo)}${tabelaGrupo('Por peça', porPeca, previstoPorPeca)}${tabelaGrupo('Por cliente', porCliente, previstoPorCliente)}</div>
+        </div>
+
+        <div class="secao"><h2>Erros de etiqueta</h2><p class="muted pequeno">Recusas da Esmaltação, correções feitas na Expedição e erros de contagem. Quem errou, quem deixou passar, quem achou e quem corrigiu.</p>
+          ${errosEtiqueta.length ? `<div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>Quando</th><th>Lote</th><th>Campo</th><th>Errado → certo</th><th>Quem errou</th><th>Deixou passar</th><th>Quem achou</th><th>Quem corrigiu</th></tr></thead>
+            <tbody>${errosEtiqueta.map((r) => `<tr class="linha-lote" data-ciclo="${r.ciclo_id}">
+              <td>${G.fmtDataHora(r.detectado_em)}</td><td class="mono">${G.esc(lc(r).codigo || '—')}</td><td>${G.esc(G.CAMPOS[r.campo] || r.campo)}</td>
+              <td><s class="muted">${G.esc(r.valor_errado ?? '—')}</s> → <strong>${G.esc(r.valor_correto ?? 'pendente')}</strong></td>
+              <td>${G.esc(r.origem_responsavel || '—')} <span class="muted pequeno">${G.esc(G.setorNome(r.origem_setor))}</span></td>
+              <td>${r.deixou_passar_responsavel ? `${G.esc(r.deixou_passar_responsavel)} <span class="muted pequeno">${G.esc(G.setorNome(r.deixou_passar_setor))}</span>` : '—'}</td>
+              <td>${G.esc(r.detectado_por)} <span class="muted pequeno">${G.esc(G.setorNome(r.detectado_setor))}</span></td>
+              <td>${r.corrigido_por ? G.esc(r.corrigido_por) : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum erro de etiqueta no período.</div>'}
+        </div>
+
+        <div class="secao"><h2>Correções de "a mais"</h2><p class="muted pequeno">Chegou mais peça do que foi apontado: volta para quem apontou corrigir a quantidade.</p>
+          ${aMais.length ? `<div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>Quando</th><th>Lote</th><th>Peça</th><th class="num">Apontado</th><th class="num">Corrigido para</th><th>Quem apontou</th><th>Quem achou</th><th>Quem corrigiu</th></tr></thead>
+            <tbody>${aMais.map((r) => `<tr class="linha-lote" data-ciclo="${r.ciclo_id}"><td>${G.fmtDataHora(r.detectado_em)}</td><td class="mono">${G.esc(lc(r).codigo || '—')}</td><td>${G.esc(lc(r).codigo_peca || '—')}</td>
+              <td class="num">${G.esc(r.valor_errado)}</td><td class="num">${r.valor_correto ? `<strong>${G.esc(r.valor_correto)}</strong>` : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td>
+              <td>${G.esc(r.origem_responsavel || '—')} <span class="muted pequeno">${G.esc(G.setorNome(r.origem_setor))}</span></td><td>${G.esc(r.detectado_por)}</td><td>${G.esc(r.corrigido_por || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum "a mais" no período.</div>'}
+        </div>
+
+        <div class="secao"><h2>Pendências agora</h2><p class="muted pequeno">Em vermelho: há mais de ${limiteHoras} h esperando.</p>
+          ${pendOrd.length ? `<div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>Lote</th><th>Pendência</th><th>Peça</th><th>Cliente</th><th class="num">Peças</th><th>Com quem</th><th>Há quanto tempo</th></tr></thead>
+            <tbody>${pendOrd.map((c) => {
+              const t = desdePend(c), atrasado = t && agora - new Date(t).getTime() > limiteHoras * 3600000;
+              const qtd = c.status === 'pendente_justificativa' ? `falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}` : c.status === 'correcao_quantidade' ? `+${G.fmtNum(Math.max((c.recebido || 0) - c.quantidade, 0))}` : G.fmtNum(c.quantidade);
+              const quem = c.status === 'pendente_justificativa' ? 'Esmaltação' : c.status === 'correcao_quantidade' ? (c.origem === 'externa' ? 'Esmaltação' : 'Produção') : 'Produção';
+              return `<tr class="linha-lote ${atrasado ? 'atrasado' : ''}" data-ciclo="${c.id}"><td class="mono">${G.esc(c.codigo)}</td><td>${G.seloStatus(c.status)}</td><td>${G.esc(c.codigo_peca)}</td><td>${G.esc(c.cliente)}</td>
+                <td class="num">${qtd}</td><td>${quem}</td><td>${atrasado ? '<strong style="color:#b91c1c">' : ''}${G.haQuanto(t)}${atrasado ? '</strong>' : ''}</td></tr>`;
+            }).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma pendência agora.</div>'}
+        </div>`;
+    }
+    conteudo.addEventListener('click', (e) => {
+      const tr = e.target.closest('[data-ciclo]');
+      if (tr && tr.dataset.ciclo) location.href = 'historico.html?ciclo=' + encodeURIComponent(tr.dataset.ciclo);
+    });
+
+    G.controlePeriodo(G.$('[data-periodo]', app), { padrao: 'mes', aoMudar: carregar });
+  })();
+  </script>
+</body>
+</html>

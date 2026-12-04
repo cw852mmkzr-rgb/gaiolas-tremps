@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Histórico · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .busca { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .busca .input { max-width: 320px; }
+    .duas { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .duas > * { min-width: 0; }
+    @media (max-width: 900px) { .duas { grid-template-columns: minmax(0, 1fr); } }
+    .cab-lote { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+    .cab-lote .cod { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
+    .titulo-secao { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
+    .compara td.dif { background: var(--esmaltacao-claro); font-weight: 700; }
+    .numeros { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    .numeros div { background: #f8fafc; border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 8px 10px; }
+    .numeros span { display: block; font-size: .75rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .numeros b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+    .numeros .r b { color: var(--vermelho); }
+    .lotes-gaiola tr { cursor: pointer; }
+    .lotes-gaiola tr.atual td { background: var(--producao-claro); }
+    .foto { max-width: 100%; max-height: 420px; border-radius: var(--raio-sm); border: 1px solid var(--line); display: block; }
+    @media print {
+      .topo, .busca, .nao-imprimir { display: none !important; }
+      body { background: #fff; }
+      .card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina"><div class="tela-centro"><span class="carregando"></span></div></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'historico.html', titulo: 'Histórico', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+
+    app.innerHTML = `
+      <div class="busca nao-imprimir">
+        <input class="input" data-busca placeholder="Gaiola (ex.: 12 ou ART-0012) ou lote (ART-0012/3, EXT-000001)" autocomplete="off">
+        <button class="btn btn-primario" data-buscar>Buscar</button>
+        <button class="btn" data-imprimir>Imprimir / PDF</button>
+      </div>
+      <div data-conteudo><div class="vazio"><span class="carregando"></span></div></div>`;
+    const conteudo = G.$('[data-conteudo]', app), inBusca = G.$('[data-busca]', app);
+    let celulares = null;
+
+    const ir = (busca) => { history.pushState(null, '', busca ? '?' + busca : location.pathname); rota(); };
+    window.addEventListener('popstate', () => rota());
+    G.$('[data-imprimir]', app).addEventListener('click', () => window.print());
+    const buscar = async () => {
+      const t = inBusca.value.trim().toUpperCase().replace(/\s+/g, '');
+      if (!t) return;
+      if (/^EXT-?\d+$/.test(t) || /^(ART-?)?\d{1,4}\/\d+$/.test(t)) {
+        let cod = t;
+        if (/^EXT-?\d+$/.test(t)) cod = 'EXT-' + t.replace(/\D/g, '').padStart(6, '0');
+        else { const [g, n] = t.split('/'); cod = G.codigoGaiola(g) + '/' + Number(n); }
+        try {
+          const c = await G.q(G.sb.from('gaiola_ciclos').select('id').eq('codigo', cod).maybeSingle());
+          if (!c) return G.toast(`Lote ${cod} não encontrado.`, 'erro');
+          ir('ciclo=' + c.id);
+        } catch (e) { G.toast(e.message, 'erro'); }
+        return;
+      }
+      const g = G.codigoGaiola(t);
+      if (!g) return G.toast('Digite uma gaiola (ex.: 12) ou um lote (ex.: ART-0012/3).', 'erro');
+      ir('g=' + g);
+    };
+    G.$('[data-buscar]', app).addEventListener('click', buscar);
+    inBusca.addEventListener('keydown', (e) => { if (e.key === 'Enter') buscar(); });
+
+    async function nomesCelulares() {
+      if (celulares) return celulares;
+      try {
+        const ds = await G.q(G.sb.from('gaiola_dispositivos_publico').select('id, apelido'));
+        celulares = Object.fromEntries(ds.map((d) => [d.id, d.apelido]));
+      } catch (_) { celulares = {}; }
+      return celulares;
+    }
+    const eventosFmt = (evs, cel) => evs.map((e) => ({ ...e, em: e.criado_em, celular: e.dispositivo_id ? cel[e.dispositivo_id] : null }));
+    const tempo = (min) => {
+      if (min == null) return '—';
+      const m = Math.round(Number(min));
+      if (m < 60) return `${m} min`;
+      const h = Math.floor(m / 60);
+      if (h < 48) return `${h} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim();
+      return `${Math.floor(h / 24)} dias ${h % 24} h`;
+    };
+
+    // ----------------------------------------------------------------
+    async function rota() {
+      const p = new URLSearchParams(location.search);
+      conteudo.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
+      try {
+        if (p.get('ciclo')) return await telaLote(p.get('ciclo'));
+        if (p.get('g')) return await telaGaiola(G.codigoGaiola(p.get('g')) || p.get('g'));
+        return await telaRecentes();
+      } catch (e) {
+        conteudo.innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`;
+      }
+    }
+
+    // Sem busca: últimos lotes
+    async function telaRecentes() {
+      const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em').order('aberto_em', { ascending: false }).limit(40));
+      conteudo.innerHTML = `<div class="card pilha"><h2>Últimos lotes</h2>${tabelaLotes(cs)}</div>`;
+    }
+    function tabelaLotes(cs, atual) {
+      if (!cs.length) return '<div class="vazio">Nenhum lote.</div>';
+      return `<div class="tabela-wrap"><table class="tabela lotes-gaiola"><thead><tr><th>Lote</th><th>Aberto</th><th>Cliente</th><th>Peça</th><th class="num">Qtd</th><th>Status</th></tr></thead>
+        <tbody>${cs.map((c) => `<tr data-ciclo="${c.id}" class="${c.id === atual ? 'atual' : ''}"><td class="mono"><strong>${G.esc(c.codigo)}</strong>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</td>
+          <td>${G.fmtDataHora(c.aberto_em)}</td><td>${G.esc(c.cliente)}</td><td>${G.esc(c.codigo_peca)}</td><td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+    conteudo.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-ciclo]');
+      if (tr) ir('ciclo=' + tr.dataset.ciclo);
+    });
+
+    // ?g= : a gaiola e todos os lotes dela
+    async function telaGaiola(cod) {
+      inBusca.value = cod;
+      const [g, cs, evs] = await Promise.all([
+        G.q(G.sb.from('gaiolas').select('*').eq('codigo', cod).maybeSingle()),
+        G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, numero').eq('gaiola', cod).order('numero', { ascending: false })),
+        G.q(G.sb.from('gaiola_eventos').select('*').eq('gaiola', cod).is('ciclo_id', null).order('criado_em')),
+      ]);
+      if (!g) { conteudo.innerHTML = `<div class="aviso erro">Gaiola ${G.esc(cod)} não encontrada.</div>`; return; }
+      const sit = g.situacao !== 'ativa' ? `<span class="selo vermelho">${G.esc(g.situacao.toUpperCase())}</span>` : g.ciclo_atual ? '<span class="selo producao">Em uso</span>' : '<span class="selo ok">Disponível</span>';
+      const cel = await nomesCelulares();
+      conteudo.innerHTML = `<div class="pilha">
+        <div class="card pilha">
+          <div class="cab-lote"><div><div class="cod mono">${G.esc(g.codigo)}</div>${g.descricao ? `<div class="muted">${G.esc(g.descricao)}</div>` : ''}</div><div>${sit}</div></div>
+          <div class="numeros">
+            <div><span>Usos</span><b>${g.total_ciclos}</b></div>
+            <div><span>Tag (UID)</span><b class="mono" style="font-size:.9rem">${G.esc(g.tag_uid || 'sem tag')}</b></div>
+            <div><span>Cadastrada</span><b style="font-size:.95rem">${G.fmtData(g.criado_em)}</b></div>
+          </div>
+          ${g.situacao_motivo ? `<div class="aviso atencao">Motivo: ${G.esc(g.situacao_motivo)}</div>` : ''}
+        </div>
+        <div class="card pilha"><h2>Lotes desta gaiola</h2>${tabelaLotes(cs, g.ciclo_atual)}</div>
+        ${evs.length ? `<div class="card"><div class="titulo-secao">Eventos da tag</div>${G.linhaTempoHTML(eventosFmt(evs, cel))}</div>` : ''}
+      </div>`;
+    }
+
+    // ?ciclo= : tudo sobre um lote
+    async function telaLote(id) {
+      const [c, evs, erros, justs, movs, alts, cel] = await Promise.all([
+        G.q(G.sb.from('gaiola_ciclos_resumo').select('*').eq('id', id).maybeSingle()),
+        G.q(G.sb.from('gaiola_eventos').select('*').eq('ciclo_id', id).order('criado_em')),
+        G.q(G.sb.from('gaiola_erros').select('*').eq('ciclo_id', id).order('detectado_em')),
+        G.q(G.sb.from('gaiola_justificativas').select('*').eq('ciclo_id', id).order('criado_em')),
+        G.q(G.sb.from('gaiola_estoque_mov').select('*').eq('ciclo_id', id).order('criado_em')),
+        G.q(G.sb.from('gaiola_folha_alteracoes').select('*').eq('ciclo_id', id).order('criado_em')),
+        nomesCelulares(),
+      ]);
+      if (!c) { conteudo.innerHTML = '<div class="aviso erro">Lote não encontrado.</div>'; return; }
+      inBusca.value = c.codigo;
+      document.title = `${c.codigo} · Histórico`;
+
+      // Original × final (a abertura guarda os valores digitados na Produção)
+      const abrir = evs.find((e) => e.acao === 'abrir' || e.acao === 'registrar_externa');
+      const orig = { cliente: c.cliente_original, codigo_peca: c.codigo_peca_original, quantidade: c.quantidade_original,
+        quem_fez: abrir && abrir.dados ? abrir.dados.quem_fez : null, pre_inspecao_por: abrir && abrir.dados ? abrir.dados.pre_inspecao_por : null };
+      const campos = c.origem === 'externa' ? ['cliente', 'codigo_peca', 'quantidade'] : ['cliente', 'codigo_peca', 'quantidade', 'quem_fez', 'pre_inspecao_por'];
+      const compara = campos.map((k) => {
+        const o = orig[k], f = c[k], dif = o != null && String(o) !== String(f);
+        return `<tr><td>${G.esc(G.CAMPOS[k])}</td><td>${G.esc(o ?? '—')}</td><td class="${dif ? 'dif' : ''}">${G.esc(f ?? '—')}</td></tr>`;
+      }).join('');
+      const aMais = Math.max((c.recebido || 0) - c.quantidade, 0);
+      const num = (rot, v, verm) => `<div class="${verm ? 'r' : ''}"><span>${rot}</span><b>${v}</b></div>`;
+
+      conteudo.innerHTML = `<div class="pilha">
+        <div class="card cab-lote">
+          <div>
+            <div class="cod mono">${G.esc(c.codigo)}</div>
+            <div class="muted">${c.origem === 'externa' ? 'Externa (etiqueta azul)' : c.gaiola ? `Gaiola <a href="?g=${G.esc(c.gaiola)}" data-g="${G.esc(c.gaiola)}">${G.esc(c.gaiola)}</a>${c.numero ? ` · uso nº ${c.numero}` : ''}` : 'Gaiola'} · folha de ${G.fmtData(c.data_apontamento)}</div>
+          </div>
+          <div style="text-align:right">${G.seloStatus(c.status)}${c.teve_erro ? ' <span class="selo vermelho sem-ponto">Teve erro</span>' : ''}
+            <div class="muted pequeno" style="margin-top:6px">${c.cliente} · ${c.codigo_peca}</div></div>
+        </div>
+        <div class="duas">
+          <div class="pilha">
+            <div class="card">
+              <div class="titulo-secao">Original × final</div>
+              <div class="tabela-wrap"><table class="tabela compara"><thead><tr><th>Campo</th><th>Apontado</th><th>Atual</th></tr></thead><tbody>${compara}</tbody></table></div>
+            </div>
+            <div class="card">
+              <div class="titulo-secao">Números</div>
+              <div class="numeros">
+                ${num('Previsto', G.fmtNum(c.quantidade))}
+                ${c.expedicao_em ? num('Embalado', c.embalagens_qtd ? `${G.fmtNum(c.embalagens_qtd)} × ${G.fmtNum(c.embalagem_capacidade || 0)} = ${G.fmtNum(c.total_embalado)}` : G.fmtNum(c.total_embalado)) : ''}
+                ${c.sobra_usada ? num('Sobra usada', G.fmtNum(c.sobra_usada)) : ''}
+                ${c.expedicao_em ? num('Embalado da gaiola', G.fmtNum(c.embalado_da_gaiola)) : ''}
+                ${c.expedicao_em ? num('Sobra de embalagem', G.fmtNum(c.sobra_gerada)) : ''}
+                ${c.expedicao_em ? num('Chegou', G.fmtNum(c.recebido)) : ''}
+                ${c.falta ? num('Falta', G.fmtNum(c.falta), true) : ''}
+                ${c.falta ? num('Justificado', G.fmtNum(c.falta_justificada)) : ''}
+                ${aMais ? num('A mais', G.fmtNum(aMais), true) : ''}
+                ${c.recusas ? num('Recusas', c.recusas, true) : ''}
+              </div>
+              ${!c.expedicao_em ? '<p class="muted pequeno" style="margin-top:8px">Ainda não chegou na Expedição.</p>' : ''}
+            </div>
+            <div class="card">
+              <div class="titulo-secao">Tempos</div>
+              <div class="numeros">
+                ${c.origem === 'interna' ? num('Apontamento → esmaltação', tempo(c.min_ate_esmaltacao)) : ''}
+                ${num('Esmaltação → Expedição', tempo(c.min_esmaltacao_expedicao))}
+                ${num(c.encerrado_em ? 'Total (até encerrar)' : 'Total até agora', tempo(c.min_total))}
+              </div>
+            </div>
+            ${c.foto_etiqueta ? '<div class="card" data-foto><div class="titulo-secao">Foto da etiqueta azul</div><span class="carregando"></span></div>' : ''}
+          </div>
+          <div class="card"><div class="titulo-secao">Linha do tempo</div>${G.linhaTempoHTML(eventosFmt(evs, cel), { maisNovoPrimeiro: false })}</div>
+        </div>
+
+        ${erros.length ? `<div class="card"><div class="titulo-secao">Erros registrados</div><div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Campo</th><th>Errado → certo</th><th>Quem errou</th><th>Deixou passar</th><th>Quem achou</th><th>Quem corrigiu</th><th>Motivo</th></tr></thead>
+          <tbody>${erros.map((r) => `<tr><td>${G.fmtDataHora(r.detectado_em)}</td><td>${G.esc(G.CAMPOS[r.campo] || r.campo)}</td>
+            <td><s class="muted">${G.esc(r.valor_errado ?? '—')}</s> → <strong>${G.esc(r.valor_correto ?? 'pendente')}</strong></td>
+            <td>${G.esc(r.origem_responsavel || '—')} <span class="muted pequeno">${G.esc(G.setorNome(r.origem_setor))}</span></td>
+            <td>${r.deixou_passar_responsavel ? `${G.esc(r.deixou_passar_responsavel)} <span class="muted pequeno">${G.esc(G.setorNome(r.deixou_passar_setor))}</span>` : '—'}</td>
+            <td>${G.esc(r.detectado_por)} <span class="muted pequeno">${G.esc(G.setorNome(r.detectado_setor))}</span></td>
+            <td>${r.corrigido_por ? `${G.esc(r.corrigido_por)} <span class="muted pequeno">${G.fmtDataHora(r.corrigido_em)}</span>` : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td>
+            <td>${G.esc(r.motivo || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+
+        ${justs.length ? `<div class="card"><div class="titulo-secao">Justificativas da falta</div><div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Motivo</th><th class="num">Qtd</th><th>Obs.</th><th>Quem</th></tr></thead>
+          <tbody>${justs.map((j) => `<tr><td>${G.fmtDataHora(j.criado_em)}</td><td>${G.esc(j.motivo_nome)}</td><td class="num">${G.fmtNum(j.quantidade)}</td><td>${G.esc(j.obs || '—')}</td><td>${G.esc(j.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+
+        ${movs.length ? `<div class="card"><div class="titulo-secao">Estoque de sobras (sobra de embalagem, não é perda)</div><div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Tipo</th><th class="num">Qtd</th><th>Motivo</th><th>Quem</th></tr></thead>
+          <tbody>${movs.map((m) => `<tr><td>${G.fmtDataHora(m.criado_em)}</td><td>${{ sobra: 'Entrou (sobra)', uso: 'Saiu (usada)', ajuste: 'Ajuste' }[m.tipo] || m.tipo}</td><td class="num">${m.quantidade > 0 ? '+' : ''}${G.fmtNum(m.quantidade)}</td><td>${G.esc(m.motivo || '—')}</td><td>${G.esc(m.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+
+        ${alts.length ? `<div class="card"><div class="titulo-secao">Alterações depois do fechamento da folha</div><div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Campo</th><th>De → Para</th><th>Justificativa</th><th>Quem</th></tr></thead>
+          <tbody>${alts.map((a) => `<tr><td>${G.fmtDataHora(a.criado_em)}</td><td>${G.esc(G.CAMPOS[a.campo] || a.campo)}</td><td><s class="muted">${G.esc(a.de ?? '—')}</s> → <strong>${G.esc(a.para ?? '—')}</strong></td><td>${G.esc(a.justificativa)}</td><td>${G.esc(a.usuario || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      </div>`;
+      const lg = G.$('[data-g]', conteudo);
+      if (lg) lg.addEventListener('click', (e) => { e.preventDefault(); ir('g=' + lg.dataset.g); });
+
+      const fb = G.$('[data-foto]', conteudo);
+      if (fb) {
+        try {
+          const { data, error } = await G.sb.storage.from('etiquetas').createSignedUrl(c.foto_etiqueta, 3600);
+          if (error) throw error;
+          fb.innerHTML = `<div class="titulo-secao">Foto da etiqueta azul</div><a href="${data.signedUrl}" target="_blank" rel="noopener"><img class="foto" src="${data.signedUrl}" alt="Foto da etiqueta azul do lote ${G.esc(c.codigo)}"></a>
+            ${c.ia_leitura ? `<p class="muted pequeno" style="margin-top:6px">Leitura da IA: ${G.esc(JSON.stringify(c.ia_leitura))}</p>` : ''}`;
+        } catch (_) { fb.innerHTML = '<p class="muted">Não consegui abrir a foto.</p>'; }
+      }
+    }
+
+    rota();
+  })();
+  </script>
+</body>
+</html>

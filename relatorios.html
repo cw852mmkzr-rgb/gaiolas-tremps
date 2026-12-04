@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Relatórios · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .viz {
+      --serie-1: #2a78d6;   /* produção / dentro do prazo / programado */
+      --serie-2: #eb6834;   /* demora demais / realizado */
+      --serie-perda: #e34948;
+      --grade: #e1e0d9; --eixo: #c3c2b7; --tinta-muda: #898781; --tinta-2: #52514e;
+    }
+    .controles { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .controles .direita { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .controles .input { width: auto; min-height: 34px; padding: 4px 10px; }
+    .secao { margin-top: 22px; }
+    .secao > h2 { margin-bottom: 2px; }
+    .secao > .muted { margin-bottom: 10px; }
+    .duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .duas > * { min-width: 0; }
+    @media (max-width: 1000px) { .duas { grid-template-columns: minmax(0, 1fr); } }
+    .grafico { position: relative; height: 300px; }
+    .grafico.alto { height: 380px; }
+    .card h3 { margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .card h3 small { font-weight: 600; color: var(--muted); font-size: .8rem; }
+    .grao { display: inline-flex; gap: 4px; }
+    details.tabela-ver { margin-top: 10px; }
+    details.tabela-ver summary { cursor: pointer; color: var(--muted); font-size: .85rem; font-weight: 600; }
+    details.tabela-ver[open] summary { margin-bottom: 8px; }
+    .tabela td.barra { width: 26%; }
+    .destaque td:first-child { box-shadow: inset 4px 0 0 var(--serie-2, #eb6834); }
+    .tag-dest { display: inline-block; white-space: nowrap; font-size: .7rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: #fde7dc; color: #9a3412; margin-left: 6px; vertical-align: middle; }
+    .filtro-ativo { background: var(--producao-claro); color: #1e3a8a; padding: 6px 10px; border-radius: var(--raio-sm); font-weight: 600; font-size: .9rem; }
+    @media print {
+      .topo, .nao-imprimir { display: none !important; }
+      body { background: #fff; }
+      .pagina { max-width: none; padding: 0; }
+      .card, .kpi-tile { break-inside: avoid; box-shadow: none; }
+      .secao { break-inside: avoid-page; }
+      details.tabela-ver { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina viz"><div class="tela-centro"><span class="carregando"></span></div></main>
+  <datalist id="dl-pec"></datalist>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'relatorios.html', titulo: 'Relatórios', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+
+    app.innerHTML = `
+      <div class="controles nao-imprimir">
+        <div data-periodo></div>
+        <div class="direita">
+          <input class="input" data-peca list="dl-pec" placeholder="Buscar peça…" autocomplete="off" style="max-width:180px">
+          <button class="btn btn-pequeno" data-excel>Exportar Excel</button>
+          <button class="btn btn-pequeno" data-pdf>Imprimir / PDF</button>
+        </div>
+      </div>
+      <h1 data-titulo></h1>
+      <p class="muted pequeno" data-subtitulo style="margin:2px 0 12px"></p>
+      <div class="aviso erro oculto" data-erro></div>
+      <div data-conteudo><div class="vazio"><span class="carregando"></span></div></div>`;
+    const conteudo = G.$('[data-conteudo]', app), inPeca = G.$('[data-peca]', app);
+
+    // Cores da página (validadas: azul × laranja passam daltonismo e contraste; o vermelho só aparece sozinho)
+    const css = getComputedStyle(app);
+    const COR = { s1: css.getPropertyValue('--serie-1').trim(), s2: css.getPropertyValue('--serie-2').trim(), perda: css.getPropertyValue('--serie-perda').trim(),
+      grade: css.getPropertyValue('--grade').trim(), muda: css.getPropertyValue('--tinta-muda').trim(), tinta2: css.getPropertyValue('--tinta-2').trim() };
+
+    let sobraLimiteDias = 15, pedido = 0, P = null, D = null, grao = null;
+    const graficos = [];
+    try {
+      const [ps, pecas] = await Promise.all([
+        G.q(G.sb.from('gaiola_parametros').select('chave, valor').in('chave', ['sobra_parada_dias'])),
+        G.q(G.sb.from('gaiola_pecas').select('codigo, descricao').eq('ativo', true).order('codigo')),
+      ]);
+      const s = ps.find((x) => x.chave === 'sobra_parada_dias');
+      if (s && Number(s.valor) > 0) sobraLimiteDias = Number(s.valor);
+      G.$('#dl-pec').innerHTML = pecas.map((p) => `<option value="${G.esc(p.codigo)}">${G.esc(p.descricao || '')}</option>`).join('');
+    } catch (_) {}
+
+    const soma = (ls, f) => ls.reduce((s, x) => s + (Number(typeof f === 'function' ? f(x) : x[f]) || 0), 0);
+    const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1).replace('.', ',')}%` : '—');
+    const horas = (h) => (h == null || isNaN(h) ? '—' : h < 48 ? `${h.toFixed(1).replace('.', ',')} h` : `${(h / 24).toFixed(1).replace('.', ',')} dias`);
+    const barra = (v, max, cor) => `<div class="barra-inline" style="--c:${cor}"><i style="width:${max ? Math.max(2, (v / max) * 100) : 0}%"></i></div>`;
+    const variacao = (a, b) => (!b ? (a ? '<span class="muted">novo</span>' : '—') : `<span class="${a >= b ? 'delta-bom' : 'delta-ruim'}">${a >= b ? '▲' : '▼'} ${Math.abs(((a - b) / b) * 100).toFixed(0)}%</span>`);
+
+    // ----------------------------------------------------------------
+    // Dados
+    // ----------------------------------------------------------------
+    async function carregar(p) {
+      const meu = ++pedido;
+      P = p;
+      grao = p.dias <= 31 ? 'dia' : p.dias <= 120 ? 'semana' : 'mes';
+      conteudo.innerHTML = '<div class="vazio"><span class="carregando"></span> Carregando…</div>';
+      const a = p.anterior;
+      const iniTudo = a.ini < p.ini ? a.ini : p.ini;
+      const tsIni = G.inicioDia(iniTudo), tsFim = G.inicioDia(G.somaDias(p.fim, 1));
+      try {
+        const lote = 'gaiola_ciclos(codigo, cliente, codigo_peca, quantidade, origem)';
+        const [prod, exped, justs, recusas, saldo, prog] = await Promise.all([
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, data_apontamento, cliente, codigo_peca, quantidade, quantidade_original, aberto_em')
+            .gte('data_apontamento', iniTudo).lte('data_apontamento', p.fim).neq('status', 'cancelada')),
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada')
+            .gte('expedicao_em', tsIni).lt('expedicao_em', tsFim)),
+          G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_nome, quantidade, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
+          G.todos(() => G.sb.from('gaiola_eventos').select(`id, criado_em, ciclo_id, motivo, ${lote}`).eq('acao', 'recusar').gte('criado_em', tsIni).lt('criado_em', tsFim)),
+          G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
+          G.todos(() => G.sb.from('gaiola_programacao_status').select('*').gte('data', p.ini).lte('data', p.fim)),
+        ]);
+        if (meu !== pedido) return;
+        D = { prod, exped, justs, recusas, saldo, prog };
+        G.$('[data-erro]', app).classList.add('oculto');
+        desenhar();
+      } catch (e) {
+        if (meu !== pedido) return;
+        conteudo.innerHTML = '';
+        G.$('[data-erro]', app).textContent = e.message;
+        G.$('[data-erro]', app).classList.remove('oculto');
+      }
+    }
+
+    // Recorte do período atual / anterior + filtro de peça
+    function recorte() {
+      const f = inPeca.value.trim().toUpperCase();
+      const okPeca = (cp) => !f || String(cp || '').toUpperCase().includes(f);
+      const dia = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(ts));
+      const em = (d, ini, fim) => d >= ini && d <= fim;
+      const lc = (x) => x.gaiola_ciclos || {};
+      const per = (ini, fim) => ({
+        prod: D.prod.filter((c) => em(c.data_apontamento, ini, fim) && okPeca(c.codigo_peca)),
+        exped: D.exped.filter((c) => em(dia(c.expedicao_em), ini, fim) && okPeca(c.codigo_peca)),
+        justs: D.justs.filter((j) => em(dia(j.criado_em), ini, fim) && okPeca(lc(j).codigo_peca)),
+        recusas: D.recusas.filter((r) => em(dia(r.criado_em), ini, fim) && okPeca(lc(r).codigo_peca)),
+      });
+      return { f, at: per(P.ini, P.fim), an: per(P.anterior.ini, P.anterior.fim),
+        saldo: D.saldo.filter((s) => okPeca(s.codigo_peca)), prog: D.prog.filter((x) => okPeca(x.codigo_peca)) };
+    }
+
+    // ----------------------------------------------------------------
+    // Gráficos (Chart.js): barras finas, cantos 4px, grade discreta, tooltip ao passar
+    // ----------------------------------------------------------------
+    async function grafico(canvas, config) {
+      if (!window.Chart) await G.carregarScript(G.LIB.chart);
+      const Ch = window.Chart;
+      Ch.defaults.font.family = getComputedStyle(document.body).fontFamily;
+      Ch.defaults.color = COR.muda;
+      const g = new Ch(canvas, config);
+      graficos.push(g);
+      return g;
+    }
+    const eixos = (horizontal) => {
+      const valor = { beginAtZero: true, grid: { color: COR.grade, drawTicks: false }, border: { display: false }, ticks: { padding: 6, callback: (v) => G.fmtNum(v) } };
+      const cat = { grid: { display: false }, border: { color: COR.eixo || '#c3c2b7' }, ticks: { padding: 6, autoSkip: true, maxRotation: 0 } };
+      return horizontal ? { x: valor, y: cat } : { x: cat, y: valor };
+    };
+    const tooltip = { mode: 'index', intersect: false, callbacks: { label: (c) => ` ${c.dataset.label}: ${G.fmtNum(Math.round(c.parsed[c.chart.options.indexAxis === 'y' ? 'x' : 'y']))}` } };
+    window.addEventListener('beforeprint', () => graficos.forEach((g) => g.resize()));
+
+    // Buckets de tempo
+    function chaveGrao(d) {
+      if (grao === 'dia') return d;
+      if (grao === 'mes') return d.slice(0, 7);
+      const dow = new Date(d + 'T12:00:00Z').getUTCDay();
+      return G.somaDias(d, -((dow + 6) % 7));
+    }
+    function rotuloGrao(k) {
+      if (grao === 'dia') return k.slice(8, 10) + '/' + k.slice(5, 7);
+      if (grao === 'mes') return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(k.slice(5, 7)) - 1] + '/' + k.slice(2, 4);
+      return 'sem ' + k.slice(8, 10) + '/' + k.slice(5, 7);
+    }
+    function serieTempo(prod) {
+      const chaves = [];
+      for (let d = P.ini; d <= P.fim; d = G.somaDias(d, 1)) { const k = chaveGrao(d); if (!chaves.includes(k)) chaves.push(k); }
+      const m = new Map(chaves.map((k) => [k, 0]));
+      prod.filter((c) => c.origem === 'interna').forEach((c) => { const k = chaveGrao(c.data_apontamento); if (m.has(k)) m.set(k, m.get(k) + c.quantidade); });
+      return chaves.map((k) => ({ k, rotulo: rotuloGrao(k), v: m.get(k) }));
+    }
+    function tendencia(vals) {
+      const n = vals.length;
+      if (n < 5) return null;   // com poucos pontos a "tendência" não diz nada
+      const mx = (n - 1) / 2, my = vals.reduce((s, v) => s + v, 0) / n;
+      let num = 0, den = 0;
+      vals.forEach((v, i) => { num += (i - mx) * (v - my); den += (i - mx) ** 2; });
+      const b = den ? num / den : 0, a = my - b * mx;
+      return { pontos: vals.map((_, i) => Math.max(0, a + b * i)), inclinacao: b, media: my };
+    }
+
+    // ----------------------------------------------------------------
+    // Cálculos por peça / cliente
+    // ----------------------------------------------------------------
+    function porChave(r, chave) {
+      const m = new Map();
+      const g = (k) => { if (!m.has(k)) m.set(k, { nome: k, prod: 0, prodAnt: 0, gaiolas: 0, previstoExp: 0, perda: 0, recusas: 0, recusaPecas: 0, lead: [], embalado: 0 }); return m.get(k); };
+      const lc = (x) => x.gaiola_ciclos || {};
+      r.at.prod.filter((c) => c.origem === 'interna').forEach((c) => { const x = g(c[chave]); x.prod += c.quantidade; x.gaiolas++; });
+      r.an.prod.filter((c) => c.origem === 'interna').forEach((c) => { g(c[chave]).prodAnt += c.quantidade; });
+      r.at.exped.forEach((c) => {
+        const x = g(c[chave]); x.previstoExp += c.quantidade; x.embalado += c.total_embalado || 0;
+        if (c.aberto_em && c.expedicao_em) x.lead.push((new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000);
+      });
+      r.at.justs.forEach((j) => { g(lc(j)[chave] || '—').perda += j.quantidade; });
+      r.at.recusas.forEach((e) => { const x = g(lc(e)[chave] || '—'); x.recusas++; x.recusaPecas += lc(e).quantidade || 0; });
+      return [...m.values()].map((x) => ({ ...x, leadMedio: x.lead.length ? x.lead.reduce((s, v) => s + v, 0) / x.lead.length : null, leadMax: x.lead.length ? Math.max(...x.lead) : null }));
+    }
+
+    // ----------------------------------------------------------------
+    // Desenho
+    // ----------------------------------------------------------------
+    function desenhar() {
+      graficos.splice(0).forEach((g) => g.destroy());
+      const r = recorte();
+      G.$('[data-titulo]', app).textContent = `Relatório — ${P.nome.toLowerCase() === 'personalizado' ? P.rotulo : `${P.nome} (${P.rotulo})`}`;
+      G.$('[data-subtitulo]', app).innerHTML = `Comparado com ${G.esc(P.anterior.rotulo)}.${r.f ? ` <span class="filtro-ativo">Só peças com “${G.esc(r.f)}”</span>.` : ''} Gerado em ${G.fmtDataHora(new Date())}.`;
+
+      const intAt = r.at.prod.filter((c) => c.origem === 'interna'), intAn = r.an.prod.filter((c) => c.origem === 'interna');
+      const ext = r.at.prod.filter((c) => c.origem === 'externa');
+      const prod = soma(intAt, 'quantidade'), prodAnt = soma(intAn, 'quantidade');
+      const emb = soma(r.at.exped, 'total_embalado'), embAnt = soma(r.an.exped, 'total_embalado');
+      const perda = soma(r.at.justs, 'quantidade'), perdaAnt = soma(r.an.justs, 'quantidade');
+      const baseExp = soma(r.at.exped, 'quantidade'), baseExpAnt = soma(r.an.exped, 'quantidade');
+      const sobra = soma(r.at.exped, 'sobra_gerada');
+      const leadDe = (ls) => { const v = ls.filter((c) => c.aberto_em && c.expedicao_em).map((c) => (new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+      const lead = leadDe(r.at.exped), leadAnt = leadDe(r.an.exped);
+      const pcts = (a, b) => (b ? (a / b) * 100 : 0);
+
+      const pecas = porChave(r, 'codigo_peca');
+      const clientes = porChave(r, 'cliente');
+      const serie = serieTempo(r.at.prod);
+      const tend = tendencia(serie.map((s) => s.v));
+      const leadGeral = lead || 0;
+      const lentas = pecas.filter((x) => x.leadMedio != null).sort((a, b) => b.leadMedio - a.leadMedio);
+      const limiteLento = leadGeral * 1.5;
+      const ranking = pecas.filter((x) => x.prod > 0).sort((a, b) => b.prod - a.prod);
+      const retrab = pecas.filter((x) => x.recusas > 0 || x.perda > 0).sort((a, b) => (b.recusaPecas + b.perda) - (a.recusaPecas + a.perda));
+      const topRetrab = new Set(retrab.slice(0, 3).filter((x) => x.recusas > 0).map((x) => x.nome));
+      const porMotivo = new Map();
+      r.at.justs.forEach((j) => porMotivo.set(j.motivo_nome, (porMotivo.get(j.motivo_nome) || 0) + j.quantidade));
+      const motivos = [...porMotivo.entries()].sort((a, b) => b[1] - a[1]);
+      const hoje = G.hojeSP();
+      const sobras = r.saldo.map((s) => ({ ...s, dias: s.parado_desde ? G.diasEntre(new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(s.parado_desde)), hoje) : 0 })).sort((a, b) => b.dias - a.dias);
+      const progDia = new Map();
+      r.prog.forEach((x) => { const g = progDia.get(x.data) || { programado: 0, realizado: 0 }; g.programado += x.programado; g.realizado += Math.min(x.realizado, x.programado); progDia.set(x.data, g); });
+      const progPeca = new Map();
+      r.prog.forEach((x) => { const k = `${x.codigo_peca} · ${x.cliente}`; const g = progPeca.get(k) || { nome: k, programado: 0, realizado: 0 }; g.programado += x.programado; g.realizado += x.realizado; progPeca.set(k, g); });
+      const progTot = soma(r.prog, 'programado'), realTot = soma(r.prog, (x) => Math.min(x.realizado, x.programado));
+
+      D._calc = { r, pecas, clientes, serie, motivos, sobras, progDia, progPeca, prod, prodAnt, emb, embAnt, perda, perdaAnt, baseExp, sobra, lead, leadAnt };
+
+      const tabelaSerie = `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Período</th><th class="num">Peças brutas</th></tr></thead><tbody>${serie.map((s) => `<tr><td>${s.rotulo}</td><td class="num">${G.fmtNum(s.v)}</td></tr>`).join('')}</tbody></table></div>`;
+      const maxPerdaPeca = Math.max(0, ...pecas.map((x) => x.perda));
+
+      conteudo.innerHTML = `
+        <div class="kpis">
+          <div class="kpi-tile"><span>Produção (peça bruta)</span><b>${G.fmtNum(prod)}</b><small>${G.deltaHTML(prod, prodAnt)}</small></div>
+          <div class="kpi-tile"><span>Gaiolas apontadas</span><b>${G.fmtNum(intAt.length)}</b><small>${G.deltaHTML(intAt.length, intAn.length)}${ext.length ? ` · + ${ext.length} externa(s), ${G.fmtNum(soma(ext, 'quantidade'))} pç` : ''}</small></div>
+          <div class="kpi-tile"><span>Embalado</span><b>${G.fmtNum(emb)}</b><small>${G.deltaHTML(emb, embAnt)}</small></div>
+          <div class="kpi-tile"><span>Perda real</span><b>${G.fmtNum(perda)} <span class="muted" style="font-size:.9rem">${pct(perda, baseExp)}</span></b><small>${G.deltaHTML(pcts(perda, baseExp), pcts(perdaAnt, baseExpAnt), { maiorEhBom: false, fmt: (v) => v.toFixed(1).replace('.', ',') + '%' })}</small></div>
+          <div class="kpi-tile"><span>Sobra de embalagem</span><b>${G.fmtNum(sobra)}</b><small>foi para o estoque — não é perda</small></div>
+          <div class="kpi-tile"><span>Retrabalho (recusas)</span><b>${G.fmtNum(r.at.recusas.length)}</b><small>${G.deltaHTML(r.at.recusas.length, r.an.recusas.length, { maiorEhBom: false })}</small></div>
+          <div class="kpi-tile"><span>Lead time médio</span><b>${horas(lead)}</b><small>apontamento → Expedição · ${G.deltaHTML(lead || 0, leadAnt || 0, { maiorEhBom: false, fmt: (v) => horas(v) })}</small></div>
+        </div>
+
+        <div class="secao">
+          <h2>Produção</h2>
+          <p class="muted pequeno">Peça bruta apontada pela Produção (sem as externas).</p>
+          <div class="card">
+            <h3><span>Produção por ${grao === 'dia' ? 'dia' : grao === 'semana' ? 'semana' : 'mês'}</span>
+              <span class="grao nao-imprimir">${[['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(([k, t]) => `<button class="btn btn-pequeno ${grao === k ? 'btn-primario' : ''}" data-grao="${k}">${t}</button>`).join('')}</span></h3>
+            ${tend ? `<p class="pequeno" style="margin-bottom:8px">Tendência: <strong class="${tend.inclinacao >= 0 ? 'delta-bom' : 'delta-ruim'}">${tend.inclinacao >= 0 ? '▲ subindo' : '▼ caindo'}</strong> <span class="muted">(${tend.inclinacao >= 0 ? '+' : ''}${G.fmtNum(Math.round(tend.inclinacao))} pç por ${grao === 'mes' ? 'mês' : grao}; média ${G.fmtNum(Math.round(tend.media))})</span></p>` : ''}
+            <div class="grafico"><canvas data-g="serie" role="img" aria-label="Produção por período"></canvas></div>
+            <details class="tabela-ver"><summary>Ver como tabela</summary>${tabelaSerie}</details>
+          </div>
+          <div class="duas" style="margin-top:14px">
+            <div class="card">
+              <h3><span>Ranking de peças — mais produzidas</span><small>top 10</small></h3>
+              ${ranking.length ? `<div class="grafico alto"><canvas data-g="ranking" role="img" aria-label="Peças mais produzidas"></canvas></div>
+                <details class="tabela-ver"><summary>Ver como tabela</summary><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Peças</th><th class="num">Gaiolas</th><th class="num">vs anterior</th></tr></thead>
+                  <tbody>${ranking.map((x) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${G.fmtNum(x.prod)}</td><td class="num">${x.gaiolas}</td><td class="num">${variacao(x.prod, x.prodAnt)}</td></tr>`).join('')}</tbody></table></div></details>` : '<div class="vazio">Sem produção no período.</div>'}
+            </div>
+            <div class="card">
+              <h3><span>Menos produzidas</span><small>peças com produção no período</small></h3>
+              ${ranking.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Peças</th><th class="num">vs anterior</th></tr></thead>
+                <tbody>${ranking.slice().reverse().slice(0, 10).map((x) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${G.fmtNum(x.prod)}</td><td class="num">${variacao(x.prod, x.prodAnt)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">—</div>'}
+              <h3 style="margin-top:16px"><span>Por cliente</span></h3>
+              <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Cliente</th><th class="num">Peças</th><th class="num">vs anterior</th><th></th></tr></thead>
+                <tbody>${clientes.filter((x) => x.prod || x.prodAnt).sort((a, b) => b.prod - a.prod).map((x, i, arr) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${G.fmtNum(x.prod)}</td><td class="num">${variacao(x.prod, x.prodAnt)}</td><td class="barra">${barra(x.prod, arr[0].prod, COR.s1)}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">—</td></tr>'}</tbody></table></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="secao">
+          <h2>Perdas e retrabalho</h2>
+          <p class="muted pequeno">Perda real = faltas justificadas. % sobre o previsto dos lotes que chegaram na Expedição no período. Retrabalho = gaiolas recusadas pela Esmaltação. Sobra de embalagem não entra aqui.</p>
+          <div class="duas">
+            <div class="card">
+              <h3><span>Perda real por motivo</span><small>${G.fmtNum(perda)} pç</small></h3>
+              ${motivos.length ? `<div class="grafico"><canvas data-g="motivos" role="img" aria-label="Perda real por motivo"></canvas></div>
+                <details class="tabela-ver"><summary>Ver como tabela</summary><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Motivo</th><th class="num">Peças</th><th class="num">% da perda</th></tr></thead>
+                  <tbody>${motivos.map(([k, v]) => `<tr><td>${G.esc(k)}</td><td class="num">${G.fmtNum(v)}</td><td class="num">${pct(v, perda)}</td></tr>`).join('')}</tbody></table></div></details>` : '<div class="vazio">Nenhuma perda justificada no período.</div>'}
+            </div>
+            <div class="card">
+              <h3><span>Por peça</span><small>mais retrabalho em destaque</small></h3>
+              ${retrab.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Perda</th><th class="num">% perda</th><th class="num">Recusas</th><th class="num">Pç recusadas</th><th></th></tr></thead>
+                <tbody>${retrab.map((x) => `<tr class="${topRetrab.has(x.nome) ? 'destaque' : ''}"><td>${G.esc(x.nome)}${topRetrab.has(x.nome) ? '<span class="tag-dest">mais retrabalho</span>' : ''}</td>
+                  <td class="num">${G.fmtNum(x.perda)}</td><td class="num">${pct(x.perda, x.previstoExp)}</td><td class="num">${x.recusas}</td><td class="num">${G.fmtNum(x.recusaPecas)}</td><td class="barra">${barra(x.perda, maxPerdaPeca, COR.perda)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Sem perdas nem recusas no período.</div>'}
+              <h3 style="margin-top:16px"><span>Por cliente</span></h3>
+              <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Cliente</th><th class="num">Perda</th><th class="num">% perda</th><th class="num">Recusas</th></tr></thead>
+                <tbody>${clientes.filter((x) => x.perda || x.recusas).sort((a, b) => b.perda - a.perda).map((x) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${G.fmtNum(x.perda)}</td><td class="num">${pct(x.perda, x.previstoExp)}</td><td class="num">${x.recusas}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">—</td></tr>'}</tbody></table></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="secao">
+          <h2>Lead time — do apontamento até a Expedição</h2>
+          <p class="muted pequeno">Média por peça dos lotes que chegaram na Expedição no período. Em laranja: mais de 1,5× a média geral (${horas(leadGeral)}).</p>
+          <div class="duas">
+            <div class="card">
+              ${lentas.length ? `<div class="grafico alto"><canvas data-g="lead" role="img" aria-label="Lead time médio por peça"></canvas></div>
+                <details class="tabela-ver"><summary>Ver como tabela</summary><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Médio</th><th class="num">Maior</th><th class="num">Lotes</th></tr></thead>
+                  <tbody>${lentas.map((x) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${horas(x.leadMedio)}</td><td class="num">${horas(x.leadMax)}</td><td class="num">${x.lead.length}</td></tr>`).join('')}</tbody></table></div></details>` : '<div class="vazio">Nenhum lote chegou na Expedição no período.</div>'}
+            </div>
+            <div class="card">
+              <h3><span>Lotes mais demorados</span><small>top 10</small></h3>
+              ${r.at.exped.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Lote</th><th>Peça</th><th class="num">Tempo</th></tr></thead>
+                <tbody>${r.at.exped.filter((c) => c.aberto_em).map((c) => ({ c, h: (new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000 })).sort((a, b) => b.h - a.h).slice(0, 10)
+                  .map(({ c, h }) => `<tr><td class="mono"><a href="historico.html?ciclo=${c.id}">${G.esc(c.codigo)}</a></td><td>${G.esc(c.codigo_peca)}</td><td class="num">${h > limiteLento && limiteLento ? `<strong style="color:#9a3412">${horas(h)}</strong>` : horas(h)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">—</div>'}
+            </div>
+          </div>
+        </div>
+
+        <div class="secao">
+          <h2>Programado × realizado</h2>
+          <p class="muted pequeno">Programação da esmaltação feita pelo PCP × gaiolas que iniciaram a esmaltação no dia. ${progTot ? `Atingido: <strong>${pct(realTot, progTot)}</strong> (${G.fmtNum(realTot)} de ${G.fmtNum(progTot)} pç).` : ''}</p>
+          ${progTot ? `<div class="duas">
+            <div class="card"><div class="grafico"><canvas data-g="prog" role="img" aria-label="Programado e realizado por dia"></canvas></div>
+              <details class="tabela-ver"><summary>Ver como tabela</summary><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Dia</th><th class="num">Programado</th><th class="num">Realizado</th><th class="num">%</th></tr></thead>
+                <tbody>${[...progDia.entries()].sort().map(([d, g]) => `<tr><td>${G.fmtData(d)}</td><td class="num">${G.fmtNum(g.programado)}</td><td class="num">${G.fmtNum(g.realizado)}</td><td class="num">${pct(g.realizado, g.programado)}</td></tr>`).join('')}</tbody></table></div></details></div>
+            <div class="card"><h3><span>Por peça</span></h3><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça · cliente</th><th class="num">Programado</th><th class="num">Realizado</th><th class="num">%</th></tr></thead>
+              <tbody>${[...progPeca.values()].sort((a, b) => b.programado - a.programado).map((g) => `<tr><td>${G.esc(g.nome)}</td><td class="num">${G.fmtNum(g.programado)}</td><td class="num">${G.fmtNum(g.realizado)}</td><td class="num">${pct(g.realizado, g.programado)}</td></tr>`).join('')}</tbody></table></div></div>
+          </div>` : '<div class="card vazio">Sem programação salva no período.</div>'}
+        </div>
+
+        <div class="secao">
+          <h2>Sobras paradas no estoque</h2>
+          <p class="muted pequeno">Sobra de embalagem esperando um novo lote da mesma peça. Em destaque: parada há mais de ${sobraLimiteDias} dias.</p>
+          ${sobras.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th>Cliente</th><th class="num">Peças</th><th class="num">Parada há</th><th>Última movimentação</th></tr></thead>
+            <tbody>${sobras.map((s) => `<tr class="${s.dias > sobraLimiteDias ? 'destaque' : ''}"><td>${G.esc(s.codigo_peca)}${s.dias > sobraLimiteDias ? '<span class="tag-dest">parada</span>' : ''}</td><td>${G.esc(s.cliente)}</td><td class="num">${G.fmtNum(s.saldo)}</td><td class="num">${s.dias} dia${s.dias === 1 ? '' : 's'}</td><td>${G.fmtDataHora(s.ultima_mov)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Sem sobras no estoque.</div>'}
+        </div>`;
+
+      // ---- gráficos ----
+      const cv = (k) => G.$(`[data-g="${k}"]`, conteudo);
+      grafico(cv('serie'), {
+        data: {
+          labels: serie.map((s) => s.rotulo),
+          datasets: [
+            { type: 'bar', label: 'Peças brutas', data: serie.map((s) => s.v), backgroundColor: COR.s1, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 34, order: 2 },
+            ...(tend ? [{ type: 'line', label: 'Tendência', data: tend.pontos, borderColor: COR.tinta2, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, tension: 0, order: 1 }] : []),
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: eixos(false),
+          plugins: { legend: { display: !!tend, position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 2 } }, tooltip } },
+      });
+      if (ranking.length) {
+        const top = ranking.slice(0, 10);
+        grafico(cv('ranking'), {
+          type: 'bar',
+          data: { labels: top.map((x) => x.nome), datasets: [{ label: 'Peças', data: top.map((x) => x.prod), backgroundColor: COR.s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 22 }] },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: eixos(true), plugins: { legend: { display: false }, tooltip } },
+        });
+      }
+      if (motivos.length) {
+        grafico(cv('motivos'), {
+          type: 'bar',
+          data: { labels: motivos.map(([k]) => k), datasets: [{ label: 'Peças perdidas', data: motivos.map(([, v]) => v), backgroundColor: COR.perda, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 22 }] },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: eixos(true), plugins: { legend: { display: false }, tooltip } },
+        });
+      }
+      if (lentas.length) {
+        const top = lentas.slice(0, 12);
+        const acima = top.map((x) => limiteLento && x.leadMedio > limiteLento);
+        grafico(cv('lead'), {
+          type: 'bar',
+          data: { labels: top.map((x) => x.nome), datasets: [
+            { label: 'Dentro do normal', data: top.map((x, i) => (acima[i] ? null : x.leadMedio)), backgroundColor: COR.s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 22, grouped: false },
+            { label: 'Demora demais', data: top.map((x, i) => (acima[i] ? x.leadMedio : null)), backgroundColor: COR.s2, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 22, grouped: false },
+          ] },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            scales: { ...eixos(true), x: { ...eixos(true).x, ticks: { padding: 6, callback: (v) => v + ' h' } } },
+            plugins: { legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12 } },
+              tooltip: { callbacks: { label: (c) => (c.parsed.x == null ? null : ` ${c.dataset.label}: ${horas(c.parsed.x)}`) }, filter: (i) => i.parsed.x != null } } },
+        });
+      }
+      if (progTot) {
+        const dias = [...progDia.entries()].sort();
+        grafico(cv('prog'), {
+          type: 'bar',
+          data: { labels: dias.map(([d]) => d.slice(8, 10) + '/' + d.slice(5, 7)), datasets: [
+            { label: 'Programado', data: dias.map(([, g]) => g.programado), backgroundColor: COR.s1, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 24 },
+            { label: 'Realizado', data: dias.map(([, g]) => g.realizado), backgroundColor: COR.s2, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 24 },
+          ] },
+          options: { responsive: true, maintainAspectRatio: false, scales: eixos(false), interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 12, boxHeight: 12 } }, tooltip }, datasets: { bar: { categoryPercentage: .7, barPercentage: .9 } } },
+        });
+      }
+    }
+
+    conteudo.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-grao]');
+      if (b) { grao = b.dataset.grao; desenhar(); }
+    });
+    let tPeca = null;
+    inPeca.addEventListener('input', () => { clearTimeout(tPeca); tPeca = setTimeout(() => D && desenhar(), 300); });
+    G.$('[data-pdf]', app).addEventListener('click', () => {
+      const t = document.title;
+      document.title = `Relatorio gaiolas ${P.ini} a ${P.fim}`;
+      window.print();
+      setTimeout(() => (document.title = t), 500);
+    });
+
+    // ----------------------------------------------------------------
+    // Excel
+    // ----------------------------------------------------------------
+    G.$('[data-excel]', app).addEventListener('click', async (ev) => {
+      if (!D || !D._calc) return;
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        if (!window.XLSX) await G.carregarScript(G.LIB.xlsx);
+        const X = window.XLSX, k = D._calc, wb = X.utils.book_new();
+        const aba = (nome, linhas) => X.utils.book_append_sheet(wb, X.utils.json_to_sheet(linhas.length ? linhas : [{ '(vazio)': '' }]), nome);
+        aba('Resumo', [
+          { Indicador: 'Período', Atual: P.rotulo, Anterior: P.anterior.rotulo },
+          { Indicador: 'Filtro de peça', Atual: k.r.f || '(todas)', Anterior: '' },
+          { Indicador: 'Produção (peça bruta)', Atual: k.prod, Anterior: k.prodAnt },
+          { Indicador: 'Embalado', Atual: k.emb, Anterior: k.embAnt },
+          { Indicador: 'Perda real (peças)', Atual: k.perda, Anterior: k.perdaAnt },
+          { Indicador: 'Previsto dos lotes na Expedição', Atual: k.baseExp, Anterior: '' },
+          { Indicador: 'Sobra de embalagem (não é perda)', Atual: k.sobra, Anterior: '' },
+          { Indicador: 'Recusas (retrabalho)', Atual: k.r.at.recusas.length, Anterior: k.r.an.recusas.length },
+          { Indicador: 'Lead time médio (h)', Atual: k.lead != null ? +k.lead.toFixed(1) : '', Anterior: k.leadAnt != null ? +k.leadAnt.toFixed(1) : '' },
+        ]);
+        aba('Produção por período', k.serie.map((s) => ({ Período: s.rotulo, 'Início': s.k, 'Peças brutas': s.v })));
+        aba('Por peça', k.pecas.sort((a, b) => b.prod - a.prod).map((x) => ({ Peça: x.nome, Produção: x.prod, 'Produção anterior': x.prodAnt, Gaiolas: x.gaiolas, 'Previsto na Expedição': x.previstoExp,
+          Embalado: x.embalado, 'Perda real': x.perda, '% perda': x.previstoExp ? +((x.perda / x.previstoExp) * 100).toFixed(2) : '', Recusas: x.recusas, 'Peças recusadas': x.recusaPecas,
+          'Lead time médio (h)': x.leadMedio != null ? +x.leadMedio.toFixed(1) : '', 'Lead time maior (h)': x.leadMax != null ? +x.leadMax.toFixed(1) : '' })));
+        aba('Por cliente', k.clientes.sort((a, b) => b.prod - a.prod).map((x) => ({ Cliente: x.nome, Produção: x.prod, 'Produção anterior': x.prodAnt, 'Perda real': x.perda, Recusas: x.recusas, Embalado: x.embalado })));
+        aba('Lotes apontados', k.r.at.prod.map((c) => ({ Lote: c.codigo, Data: c.data_apontamento, Origem: c.origem, Cliente: c.cliente, Peça: c.codigo_peca, Quantidade: c.quantidade, 'Quantidade original': c.quantidade_original, Status: G.statusInfo(c.status).nome })));
+        aba('Lotes na Expedição', k.r.at.exped.map((c) => ({ Lote: c.codigo, 'Expedição em': G.fmtDataHora(c.expedicao_em), Cliente: c.cliente, Peça: c.codigo_peca, Previsto: c.quantidade, Embalado: c.total_embalado,
+          'Sobra usada': c.sobra_usada, 'Sobra gerada': c.sobra_gerada, Chegou: c.recebido, Falta: c.falta, 'A mais': Math.max((c.recebido || 0) - c.quantidade, 0),
+          'Lead time (h)': c.aberto_em ? +((new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000).toFixed(1) : '', Status: G.statusInfo(c.status).nome })));
+        aba('Perda real', k.r.at.justs.map((j) => ({ Quando: G.fmtDataHora(j.criado_em), Lote: (j.gaiola_ciclos || {}).codigo, Cliente: (j.gaiola_ciclos || {}).cliente, Peça: (j.gaiola_ciclos || {}).codigo_peca, Motivo: j.motivo_nome, Peças: j.quantidade })));
+        aba('Recusas', k.r.at.recusas.map((e) => ({ Quando: G.fmtDataHora(e.criado_em), Lote: (e.gaiola_ciclos || {}).codigo, Cliente: (e.gaiola_ciclos || {}).cliente, Peça: (e.gaiola_ciclos || {}).codigo_peca, Peças: (e.gaiola_ciclos || {}).quantidade, Motivo: e.motivo })));
+        aba('Programado x realizado', k.r.prog.map((x) => ({ Dia: x.data, Ordem: x.ordem, Cliente: x.cliente, Peça: x.codigo_peca, Programado: x.programado, Realizado: x.realizado })));
+        aba('Sobras paradas', k.sobras.map((s) => ({ Peça: s.codigo_peca, Cliente: s.cliente, Peças: s.saldo, 'Dias parada': s.dias, 'Última movimentação': G.fmtDataHora(s.ultima_mov) })));
+        X.writeFile(wb, `relatorio-gaiolas_${P.ini}_a_${P.fim}${k.r.f ? '_' + k.r.f : ''}.xlsx`);
+      } catch (e) {
+        G.toast(e.message, 'erro', 5000);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    G.controlePeriodo(G.$('[data-periodo]', app), { padrao: 'mes', aoMudar: carregar });
+  })();
+  </script>
+</body>
+</html>
