@@ -1,7 +1,7 @@
 # Gaiolas Tremps — rastreio por NFC
 
 App web (HTML + JS puro, PWA) que acompanha cada gaiola da Produção até a Expedição.
-Banco: Supabase **gaiolas-nfc** (`sql/gaiolas_nfc.sql`). Hospedagem: Netlify, deploy automático no push da `main`.
+Banco: Supabase **gaiolas-nfc** (`sql/gaiolas_nfc.sql`). Hospedagem: **GitHub Pages** (branch `main`, raiz), publicado automaticamente a cada push. Domínio no arquivo `CNAME`; o DNS fica na Zona da HostGator (registro CNAME `gaiolas` → `cw852mmkzr-rgb.github.io`), como os sites da Tremps e da Cromo.
 
 > Repositório **público**: nunca coloque chaves secretas (service_role, Gemini) em nenhum arquivo.
 > No site só vai a chave pública (`sb_publishable_…`).
@@ -14,7 +14,8 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 |---|---|---|
 | `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=ART-0001`) |
 | `/admin.html` | Admin | Usuários, celulares, tags e cadastros |
-| `/gerencia.html`, `/telao.html` | Gerência | Painel e telão *(fase 4)* |
+| `/gerencia.html` | Gerência e PCP | Painel geral: relógio, números do dia, funil. Numa TV fixa use `/gerencia.html?tv=1` (não sai por inatividade) |
+| `/telao.html` | TV da Expedição (usuário Gerência) | Alterna "ao vivo" e "histórico do dia" a cada `telao_troca_segundos`. Nunca sai sozinho; para trocar de usuário, toque duas vezes no relógio |
 | `/folha.html` | PCP (Gerência só vê) | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
 | `/pcp.html` | PCP (Gerência só vê) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado |
 | `/historico.html`, `/perdas.html`, `/relatorios.html` | PCP e Gerência | *(fase 5)* |

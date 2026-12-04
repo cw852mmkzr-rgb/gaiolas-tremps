@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Telão da Expedição · Gaiolas Tremps</title>
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    html, body { height: 100%; overflow: hidden; }
+    body.sem-cursor { cursor: none; }
+    .telao { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; padding: 1.2vw 1.6vw 0; gap: 1vw; font-size: clamp(14px, 1.15vw, 34px); }
+    .barra-topo { display: flex; align-items: center; gap: 2vw; }
+    .barra-topo h1 { font-size: 2.1em; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+    .barra-topo .sub { color: #a1a1aa; font-weight: 700; font-size: 1.05em; }
+    .pontos { display: flex; gap: .5em; margin-left: auto; }
+    .pontos i { width: .7em; height: .7em; border-radius: 50%; background: #3f3f46; }
+    .pontos i.ativo { background: #fff; }
+    .relogio { font-size: 3.2em; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin-left: 1.5vw; }
+    .relogio small { font-size: .5em; color: #71717a; }
+    .vivo { display: inline-flex; align-items: center; gap: .4em; color: #86efac; font-weight: 700; font-size: .95em; }
+    .vivo::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: #22c55e; }
+    .vivo.off { color: #fca5a5; }
+    .vivo.off::before { background: #ef4444; }
+
+    .pagina-telao { min-height: 0; display: none; }
+    .pagina-telao.ativa { display: grid; }
+    .p1 { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 1.4vw; }
+    .bloco { background: #0d0d0f; border: 1px solid #26262b; border-radius: 16px; padding: 1vw 1.2vw; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .bloco h2 { font-size: 1.1em; text-transform: uppercase; letter-spacing: .06em; color: #a1a1aa; font-weight: 800; margin-bottom: .6em; display: flex; justify-content: space-between; }
+    .bloco h2 b { color: #fff; }
+    .bloco.vermelho { border-color: #7f1d1d; background: #140505; }
+    .bloco.vermelho h2 { color: #fca5a5; }
+    .lateral { display: grid; grid-template-rows: auto auto; gap: 1.4vw; align-content: start; min-height: 0; }
+
+    .linhas { min-height: 0; overflow: hidden; flex: 1; }
+    .lote { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) 5em 6.5em 11em; gap: 1em; align-items: center; padding: .55em .4em; border-bottom: 1px solid #1f1f23; font-size: 1.35em; }
+    .lote:last-child { border-bottom: 0; }
+    .lote .peca { font-weight: 800; font-size: 1.15em; }
+    .lote .cli { color: #d4d4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lote .qtd { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+    .lote .tempo { color: #a1a1aa; font-variant-numeric: tabular-nums; text-align: right; min-width: 5.5em; }
+    .lote .est { justify-self: end; }
+    .telao .selo { font-size: .72em; padding: .2em .7em; }
+    .lote .est .selo { font-size: .6em; }
+    .lote.novo { animation: chegou 3s ease-out 3; border-radius: 10px; }
+    @keyframes chegou { 0% { background: #78350f; } 100% { background: transparent; } }
+    @media (prefers-reduced-motion: reduce) { .lote.novo { animation: none; background: #3a2205; } }
+    .ext { display: inline-block; font-size: .55em; font-weight: 800; background: #1e3a8a; color: #bfdbfe; padding: .15em .5em; border-radius: 6px; margin-left: .4em; vertical-align: middle; }
+    .mais-n { color: #a1a1aa; text-align: center; padding: .4em; font-weight: 700; }
+    .mini { display: flex; justify-content: space-between; gap: .8em; padding: .35em 0; border-bottom: 1px solid #1f1f23; font-size: 1.1em; }
+    .mini:last-child { border-bottom: 0; }
+    .mini b { font-variant-numeric: tabular-nums; }
+    .mini .r { color: #f87171; font-weight: 800; }
+    .vazio-t { color: #71717a; padding: 1em 0; text-align: center; font-size: 1.1em; }
+
+    .p2 { grid-template-rows: auto 1fr; }
+    .hist { width: 100%; border-collapse: collapse; font-size: 1.25em; }
+    .hist th { text-align: left; color: #a1a1aa; font-size: .7em; text-transform: uppercase; letter-spacing: .05em; padding: .5em .6em; border-bottom: 2px solid #26262b; }
+    .hist td { padding: .5em .6em; border-bottom: 1px solid #1f1f23; }
+    .hist .n { text-align: right; font-variant-numeric: tabular-nums; }
+    .hist .r { color: #f87171; font-weight: 800; }
+    .hist tfoot td { font-weight: 800; border-top: 2px solid #26262b; border-bottom: 0; }
+    .resumo-dia { display: flex; gap: 3vw; margin-bottom: 1vw; }
+    .resumo-dia div { font-size: 1em; color: #a1a1aa; font-weight: 700; text-transform: uppercase; }
+    .resumo-dia b { display: block; font-size: 2.6em; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.05; }
+
+    .progresso-pagina { height: 6px; background: #18181b; margin: 0 -1.6vw; }
+    .progresso-pagina i { display: block; height: 100%; width: 0; background: #3f3f46; }
+  </style>
+</head>
+<body class="escuro">
+  <main id="app"><div class="tela-centro"><span class="carregando"></span></div></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+
+    // Login: usuário de perfil Gerência (a sessão fica guardada; o telão nunca sai sozinho)
+    let eu;
+    try { eu = await G.carregarEu(); } catch (e) {
+      app.innerHTML = `<div class="tela-centro"><h1>Sem conexão</h1><p class="muted">${G.esc(e.message)}</p></div>`;
+      return setTimeout(() => location.reload(), 30000);
+    }
+    if (!eu) return G.telaLogin(app, { titulo: 'Telão da Expedição', subtitulo: 'Entre com um usuário da Gerência', aoEntrar: () => location.reload() });
+    if (!G.podeVer(eu, 'telao.html')) {
+      app.innerHTML = `<div class="tela-centro"><h1>Sem acesso ao telão</h1><p class="muted">O telão usa um usuário com perfil Gerência.</p><button class="btn" id="sair">Trocar usuário</button></div>`;
+      return G.$('#sair').addEventListener('click', () => G.sair());
+    }
+
+    let trocaSeg = 20;
+    try {
+      const p = await G.q(G.sb.from('gaiola_parametros').select('valor').eq('chave', 'telao_troca_segundos').maybeSingle());
+      if (p && Number(p.valor) >= 5) trocaSeg = Number(p.valor);
+    } catch (_) {}
+
+    app.innerHTML = `<div class="telao">
+      <div class="barra-topo">
+        <div><h1 data-titulo>Expedição — ao vivo</h1><div class="sub"><span class="vivo" data-vivo>Ao vivo</span></div></div>
+        <div class="pontos"><i class="ativo"></i><i></i></div>
+        <div class="relogio" data-relogio title="Toque duas vezes para trocar de usuário"></div>
+      </div>
+      <section class="pagina-telao p1 ativa" data-pag="0">
+        <div class="bloco"><h2><span>Em esmaltação e aguardando embalagem</span><b data-n-vivo></b></h2><div class="linhas" data-vivo-lista></div></div>
+        <div class="lateral">
+          <div class="bloco vermelho"><h2><span>Faltas e "a mais" pendentes</span><b data-n-pend></b></h2><div data-pend></div></div>
+          <div class="bloco"><h2><span>Sobras no estoque</span><b data-n-sobras></b></h2><div data-sobras></div></div>
+        </div>
+      </section>
+      <section class="pagina-telao p2" data-pag="1">
+        <div class="resumo-dia" data-resumo-dia></div>
+        <div class="bloco"><div class="linhas" data-hist></div></div>
+      </section>
+      <div class="progresso-pagina"><i data-prog></i></div>
+    </div>`;
+
+    // ----------------------------------------------------------------
+    // Relógio, páginas, tela sempre acesa, cursor escondido
+    // ----------------------------------------------------------------
+    const fRel = new Intl.DateTimeFormat('pt-BR', { timeZone: G.TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setInterval(() => { const p = fRel.format(new Date()).split(':'); G.$('[data-relogio]', app).innerHTML = `${p[0]}:${p[1]}<small>:${p[2]}</small>`; }, 1000);
+    G.$('[data-relogio]', app).addEventListener('dblclick', async () => { if (await G.confirmar('Sair deste usuário no telão?', { ok: 'Sair' })) G.sair(); });
+
+    let pagina = 0, inicioPag = Date.now();
+    const TITULOS = ['Expedição — ao vivo', 'Histórico do dia'];
+    function mostrarPagina(i) {
+      pagina = i;
+      inicioPag = Date.now();
+      G.$$('[data-pag]', app).forEach((s) => s.classList.toggle('ativa', Number(s.dataset.pag) === i));
+      G.$$('.pontos i', app).forEach((p, k) => p.classList.toggle('ativo', k === i));
+      G.$('[data-titulo]', app).textContent = TITULOS[i];
+      desenhar();
+    }
+    setInterval(() => {
+      const f = Math.min(1, (Date.now() - inicioPag) / (trocaSeg * 1000));
+      G.$('[data-prog]', app).style.width = (f * 100) + '%';
+      if (f >= 1) mostrarPagina((pagina + 1) % 2);
+    }, 250);
+
+    let wake = null;
+    const manterAcesa = async () => { try { if ('wakeLock' in navigator && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch (_) {} };
+    manterAcesa();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { manterAcesa(); carregar(); } });
+    let tCursor = null;
+    document.addEventListener('pointermove', () => { document.body.classList.remove('sem-cursor'); clearTimeout(tCursor); tCursor = setTimeout(() => document.body.classList.add('sem-cursor'), 3000); });
+    document.body.classList.add('sem-cursor');
+    // Recarrega a cada 6 h para pegar versões novas do site
+    setTimeout(() => { if (navigator.onLine) location.reload(); }, 6 * 3600 * 1000);
+
+    // ----------------------------------------------------------------
+    // Dados
+    // ----------------------------------------------------------------
+    let D = null;
+    const vistos = new Map();   // id -> quando apareceu (para destacar lote novo)
+    let primeira = true;
+    async function carregar() {
+      const inicio = `${G.hojeSP()}T00:00:00-03:00`;
+      try {
+        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, esmaltacao_em, recebido_em, expedicao_em, total_embalado, sobra_gerada, recebido, falta, falta_justificada';
+        const [vivo, pend, hist, sobras] = await Promise.all([
+          G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ['em_esmaltacao', 'aguardando_embalagem'])),
+          G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ['pendente_justificativa', 'correcao_quantidade'])),
+          G.q(G.sb.from('gaiola_ciclos').select(campos).gte('expedicao_em', inicio).order('expedicao_em', { ascending: false })),
+          G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
+        ]);
+        const agora = Date.now();
+        vivo.forEach((c) => { if (!vistos.has(c.id)) vistos.set(c.id, primeira ? 0 : agora); });
+        primeira = false;
+        D = { vivo, pend, hist, sobras };
+        G.$('[data-vivo]', app).classList.remove('off');
+        G.$('[data-vivo]', app).textContent = 'Ao vivo';
+        desenhar();
+      } catch (e) {
+        G.$('[data-vivo]', app).classList.add('off');
+        G.$('[data-vivo]', app).textContent = 'Sem conexão — dados podem estar desatualizados';
+      }
+    }
+
+    // Mostra só as linhas que cabem; o resto vira "+N"
+    function caber(box, html, rotuloMais) {
+      if (box._html === html) return;
+      box._html = html;
+      box.innerHTML = html;
+      if (box.scrollHeight <= box.clientHeight + 1) return;
+      const itens = G.$$('[data-item]', box);
+      const mais = G.el('<div class="mais-n"></div>');
+      box.appendChild(mais);   // a linha "+N" também ocupa espaço
+      let esc = 0;
+      while (box.scrollHeight > box.clientHeight + 1 && itens.length - esc > 1) {
+        itens[itens.length - 1 - esc].remove();
+        esc++;
+        mais.textContent = `+ ${esc} ${rotuloMais}`;
+      }
+    }
+
+    function desenhar() {
+      if (!D) return;
+      if (pagina === 0) desenharAoVivo(); else desenharHistorico();
+    }
+
+    function desenharAoVivo() {
+      const desde = (c) => (c.status === 'aguardando_embalagem' ? c.recebido_em : c.esmaltacao_em);
+      // Aguardando embalagem primeiro (já chegou), depois esmaltando; mais antigos no topo
+      const ls = D.vivo.slice().sort((a, b) => (a.status === b.status ? String(desde(a)).localeCompare(String(desde(b))) : a.status === 'aguardando_embalagem' ? -1 : 1));
+      const agora = Date.now();
+      G.$('[data-n-vivo]', app).textContent = ls.length ? `${ls.length} · ${G.fmtNum(ls.reduce((s, c) => s + c.quantidade, 0))} pç` : '';
+      caber(G.$('[data-vivo-lista]', app), ls.length ? ls.map((c) => {
+        const novo = vistos.get(c.id) && agora - vistos.get(c.id) < 60000;
+        return `<div class="lote ${novo ? 'novo' : ''}" data-item>
+          <div class="peca">${G.esc(c.codigo_peca)}${c.origem === 'externa' ? '<span class="ext">EXTERNA</span>' : ''}</div>
+          <div class="cli">${G.esc(c.cliente)}</div>
+          <div class="qtd">${G.fmtNum(c.quantidade)}</div>
+          <div class="tempo">${G.haQuanto(desde(c)).replace('há ', '')}</div>
+          <div class="est">${G.seloStatus(c.status)}</div>
+        </div>`;
+      }).join('') : '<div class="vazio-t">Nenhuma gaiola em esmaltação agora.</div>', 'lotes');
+
+      const pend = D.pend;
+      G.$('[data-n-pend]', app).textContent = pend.length || '';
+      const htmlPend = pend.length ? pend.map((c) => c.status === 'pendente_justificativa'
+        ? `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}</span></div>`
+        : `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">+${G.fmtNum(Math.max((c.recebido || 0) - c.quantidade, 0))} a mais</span></div>`).join('')
+        : '<div class="vazio-t">Nenhuma pendência.</div>';
+      const bp = G.$('[data-pend]', app);
+      if (bp._html !== htmlPend) { bp.innerHTML = htmlPend; bp._html = htmlPend; }
+      G.$('.bloco.vermelho', app).style.opacity = pend.length ? '1' : '.6';
+
+      const sob = D.sobras.slice().sort((a, b) => b.saldo - a.saldo);
+      G.$('[data-n-sobras]', app).textContent = sob.length ? `${G.fmtNum(sob.reduce((s, x) => s + x.saldo, 0))} pç` : '';
+      const htmlSob = sob.length ? sob.slice(0, 8).map((s) => `<div class="mini"><span>${G.esc(s.codigo_peca)} · ${G.esc(s.cliente)}</span><b>${G.fmtNum(s.saldo)}</b></div>`).join('') + (sob.length > 8 ? `<div class="mais-n">+ ${sob.length - 8} itens</div>` : '')
+        : '<div class="vazio-t">Sem sobras.</div>';
+      const bs = G.$('[data-sobras]', app);
+      if (bs._html !== htmlSob) { bs.innerHTML = htmlSob; bs._html = htmlSob; }
+    }
+
+    function desenharHistorico() {
+      const h = D.hist;
+      const tot = (k) => h.reduce((s, c) => s + (Number(c[k]) || 0), 0);
+      const aMais = (c) => Math.max((c.recebido || 0) - c.quantidade, 0);
+      const resumo = `<div>Lotes<b>${h.length}</b></div><div>Embalado<b>${G.fmtNum(tot('total_embalado'))}</b></div>
+        <div>Sobra<b>${G.fmtNum(tot('sobra_gerada'))}</b></div><div>Falta<b style="color:${tot('falta') ? '#f87171' : '#fff'}">${G.fmtNum(tot('falta'))}</b></div>`;
+      const rd = G.$('[data-resumo-dia]', app);
+      if (rd._html !== resumo) { rd.innerHTML = resumo; rd._html = resumo; }
+      const box = G.$('[data-hist]', app);
+      const html = h.length ? `<table class="hist">
+        <thead><tr><th>Lote</th><th>Cliente</th><th>Peça</th><th class="n">Previsto</th><th class="n">Embalado</th><th class="n">Sobra</th><th class="n">Falta</th><th class="n">A mais</th><th>Status</th></tr></thead>
+        <tbody>${h.map((c) => `<tr data-item>
+          <td>${G.esc(c.codigo)}${c.origem === 'externa' ? '<span class="ext">EXT</span>' : ''}</td><td>${G.esc(c.cliente)}</td><td><strong>${G.esc(c.codigo_peca)}</strong></td>
+          <td class="n">${G.fmtNum(c.quantidade)}</td><td class="n">${G.fmtNum(c.total_embalado)}</td><td class="n">${c.sobra_gerada ? G.fmtNum(c.sobra_gerada) : '—'}</td>
+          <td class="n ${c.falta ? 'r' : ''}">${c.falta ? G.fmtNum(c.falta) : '—'}</td><td class="n ${aMais(c) ? 'r' : ''}">${aMais(c) ? G.fmtNum(aMais(c)) : '—'}</td>
+          <td>${G.seloStatus(c.status)}</td></tr>`).join('')}</tbody></table>`
+        : '<div class="vazio-t">Nenhum lote registrado na Expedição hoje.</div>';
+      // tabela: corta as linhas que não cabem (mais recentes ficam em cima)
+      if (box._html === html) return;
+      box._html = html;
+      box.innerHTML = html;
+      const linhas = G.$$('tbody tr', box);
+      let esc = 0;
+      while (box.scrollHeight > box.clientHeight + 1 && linhas.length - esc > 1) { linhas[linhas.length - 1 - esc].remove(); esc++; }
+      if (esc) G.$('tbody', box).insertAdjacentHTML('beforeend', `<tr><td colspan="9" class="mais-n">+ ${esc} lotes mais antigos</td></tr>`);
+    }
+
+    // ----------------------------------------------------------------
+    // Realtime + conferência a cada minuto (atualiza o "há X min")
+    // ----------------------------------------------------------------
+    let t = null;
+    const agendar = () => { clearTimeout(t); t = setTimeout(carregar, 600); };
+    G.sb.channel('telao')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, agendar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_estoque_mov' }, agendar)
+      .subscribe();
+    setInterval(carregar, 60000);
+    window.addEventListener('resize', () => { G.$$('[data-vivo-lista], [data-hist]', app).forEach((b) => (b._html = null)); desenhar(); });
+    carregar();
+  })();
+  </script>
+</body>
+</html>

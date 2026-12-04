@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Painel · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .painel { max-width: 1600px; margin: 0 auto; padding: 16px; }
+    .relogio-linha { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .relogio { font-size: clamp(3rem, 9vw, 6.5rem); font-weight: 800; line-height: .95; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+    .relogio small { font-size: .45em; color: #71717a; font-weight: 700; }
+    .data-hoje { font-size: clamp(1rem, 2vw, 1.5rem); color: #a1a1aa; font-weight: 600; }
+    .ao-vivo { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: #86efac; font-size: .95rem; }
+    .ao-vivo::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.7); animation: vivo 2s infinite; }
+    .ao-vivo.off { color: #fca5a5; }
+    .ao-vivo.off::before { background: #ef4444; animation: none; }
+    @keyframes vivo { 70% { box-shadow: 0 0 0 10px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+    @media (prefers-reduced-motion: reduce) { .ao-vivo::before { animation: none; } }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .kpi {
+      appearance: none; text-align: left; font: inherit; color: inherit;
+      background: #0d0d0f; border: 1px solid #26262b; border-top: 4px solid var(--c, #3f3f46); border-radius: 14px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-height: 140px;
+    }
+    button.kpi { cursor: pointer; }
+    button.kpi:hover { border-color: #3f3f46; }
+    .kpi .rotulo { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; color: #a1a1aa; }
+    .kpi .valor { font-size: clamp(2.2rem, 4vw, 3.4rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .kpi .valor small { font-size: .38em; color: #a1a1aa; font-weight: 700; margin-left: 4px; }
+    .kpi .det { font-size: .9rem; color: #d4d4d8; margin-top: auto; }
+    .kpi .det div { display: flex; justify-content: space-between; gap: 8px; }
+    .kpi .det b { font-variant-numeric: tabular-nums; }
+    .kpi.alerta { border-color: #7f1d1d; background: #1a0606; }
+    .kpi.alerta .valor { color: #f87171; }
+
+    @media (max-width: 600px) {
+      .painel { padding: 12px; }
+      .cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .kpi { padding: 10px 12px; min-height: 0; }
+      .kpi .rotulo { font-size: .68rem; }
+      .kpi .valor { font-size: 1.9rem; }
+      .kpi .valor small { display: block; margin: 2px 0 0; font-size: .7rem; }
+      .kpi .det { font-size: .78rem; }
+    }
+    .titulo-bloco { font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; color: #a1a1aa; margin: 26px 0 10px; }
+    .funil { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .etapa {
+      appearance: none; font: inherit; color: #fff; cursor: pointer; text-align: center; position: relative;
+      background: color-mix(in srgb, var(--c) 18%, #0d0d0f); border: 1px solid color-mix(in srgb, var(--c) 45%, #000);
+      border-radius: 14px; padding: 16px 10px;
+    }
+    .etapa:not(:last-child)::after { content: "›"; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: #52525b; font-size: 1.6rem; font-weight: 800; z-index: 1; }
+    .etapa .nome { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; font-size: .9rem; color: color-mix(in srgb, var(--c) 60%, #fff); }
+    .etapa .pecas { font-size: clamp(1.8rem, 3.4vw, 2.8rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: 6px; }
+    .etapa .gaiolas { color: #a1a1aa; font-size: .9rem; }
+    @media (max-width: 760px) {
+      .funil { grid-template-columns: 1fr; }
+      .etapa { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; padding: 12px 14px; }
+      .etapa .pecas { margin: 0; grid-row: 1 / 3; grid-column: 2; }
+      .etapa:not(:last-child)::after { content: "⌄"; right: 50%; top: auto; bottom: -16px; transform: translateX(50%); }
+    }
+    .lista-lotes .linha-lote { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid #26262b; }
+    .lista-lotes .linha-lote:last-child { border-bottom: 0; }
+    .lista-lotes .q { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+    .barra-acoes { display: flex; gap: 8px; justify-content: flex-end; }
+  </style>
+</head>
+<body class="escuro">
+  <div id="cab"></div>
+  <main id="app" class="painel"><div class="tela-centro"><span class="carregando"></span></div></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    // ?tv=1: painel fixo numa TV — sem logout por inatividade
+    const modoTV = new URLSearchParams(location.search).get('tv') === '1';
+    const eu = await G.abrirPagina({ arq: 'gerencia.html', titulo: 'Painel geral', cabecalho: G.$('#cab'), conteudo: app, horasInativo: modoTV ? 0 : G.HORAS_INATIVO_PESSOAL });
+    if (!eu) return;
+
+    const COR = { producao: '#3b82f6', jateamento: '#9ca3af', esmaltacao: '#f59e0b', expedicao: '#22c55e', vermelho: '#ef4444', roxo: '#a78bfa' };
+    const ATIVOS = ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem', 'correcao_quantidade', 'pendente_justificativa'];
+    const ETAPAS = [
+      { k: 'bruto', nome: 'Bruto', cor: COR.producao, st: ['disponivel_esmaltacao', 'correcao_producao'], ajuda: 'No pátio, esperando a esmaltação' },
+      { k: 'jateamento', nome: 'Jateamento', cor: COR.jateamento, st: ['aguardando_jateamento'], ajuda: 'Aguardando jateamento' },
+      { k: 'esmaltacao', nome: 'Esmaltação', cor: COR.esmaltacao, st: ['em_esmaltacao'], ajuda: 'Esmaltando agora' },
+      { k: 'embalagem', nome: 'Embalagem', cor: COR.expedicao, st: ['aguardando_embalagem'], ajuda: 'Chegou na Expedição, aguardando embalagem' },
+      { k: 'expedido', nome: 'Expedido hoje', cor: COR.roxo, st: null, ajuda: 'Registrado na Expedição hoje' },
+    ];
+    let D = null;
+
+    app.innerHTML = `
+      <div class="relogio-linha">
+        <div>
+          <div class="relogio" data-relogio>--:--</div>
+          <div class="data-hoje" data-data></div>
+        </div>
+        <div style="display:grid;gap:8px;justify-items:end">
+          <span class="ao-vivo" data-vivo>Ao vivo</span>
+          <div class="barra-acoes"><button class="btn btn-pequeno" data-tela-cheia>Tela cheia</button></div>
+        </div>
+      </div>
+      <div class="aviso erro oculto" data-erro style="margin-bottom:12px"></div>
+      <div class="cards" data-cards></div>
+      <div class="titulo-bloco">Fluxo das gaiolas — toque numa etapa para ver os lotes</div>
+      <div class="funil" data-funil>${ETAPAS.map((e) => `
+        <button class="etapa" style="--c:${e.cor}" data-etapa="${e.k}" title="${G.esc(e.ajuda)}">
+          <div class="nome">${e.nome}</div>
+          <div class="pecas" data-v="funil_${e.k}_pecas">—</div>
+          <div class="gaiolas"><span data-v="funil_${e.k}_gaiolas">—</span></div>
+        </button>`).join('')}</div>`;
+
+    // ----------------------------------------------------------------
+    // Relógio
+    // ----------------------------------------------------------------
+    const fRel = new Intl.DateTimeFormat('pt-BR', { timeZone: G.TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const fData = new Intl.DateTimeFormat('pt-BR', { timeZone: G.TZ, weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    const tique = () => {
+      const p = fRel.format(new Date()).split(':');
+      G.$('[data-relogio]', app).innerHTML = `${p[0]}:${p[1]}<small>:${p[2]}</small>`;
+      const d = fData.format(new Date());
+      G.$('[data-data]', app).textContent = d.charAt(0).toUpperCase() + d.slice(1);
+    };
+    tique();
+    setInterval(tique, 1000);
+    G.$('[data-tela-cheia]', app).addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+    });
+
+    // ----------------------------------------------------------------
+    // Cards (desenha uma vez; depois só troca os números que mudaram)
+    // ----------------------------------------------------------------
+    const CARDS = [
+      { k: 'produzido', rotulo: 'Produzido hoje (bruto)', cor: COR.producao, sub: 'peças' },
+      { k: 'patio', rotulo: 'Bruto no pátio', cor: COR.producao, sub: 'peças', lista: 'patio' },
+      { k: 'jateamento', rotulo: 'Aguardando jateamento', cor: COR.jateamento, sub: 'peças', lista: 'jateamento' },
+      { k: 'esmaltar', rotulo: 'A esmaltar', cor: COR.esmaltacao, sub: 'peças', lista: 'esmaltar' },
+      { k: 'esmaltando', rotulo: 'Esmaltando agora', cor: COR.esmaltacao, sub: 'peças', lista: 'esmaltacao' },
+      { k: 'embalagem', rotulo: 'Aguardando embalagem', cor: COR.expedicao, sub: 'peças', lista: 'embalagem' },
+      { k: 'embalado', rotulo: 'Embalado hoje', cor: COR.expedicao, sub: 'peças', lista: 'expedido' },
+      { k: 'sobras', rotulo: 'Sobras no estoque', cor: COR.roxo, sub: 'peças', lista: 'sobras' },
+      { k: 'perdas', rotulo: 'Perdas do dia', cor: COR.vermelho, sub: 'peças', lista: 'perdas' },
+      { k: 'pendencias', rotulo: 'Pendências', cor: COR.vermelho, sub: 'lotes', lista: 'pendencias' },
+    ];
+    G.$('[data-cards]', app).innerHTML = CARDS.map((c) => `
+      <${c.lista ? 'button' : 'div'} class="kpi" style="--c:${c.cor}" data-card="${c.k}" ${c.lista ? `data-lista="${c.lista}"` : ''}>
+        <span class="rotulo">${c.rotulo}</span>
+        <span class="valor"><span data-v="${c.k}">—</span><small>${c.sub}</small></span>
+        <div class="det" data-det="${c.k}"></div>
+      </${c.lista ? 'button' : 'div'}>`).join('');
+
+    const setV = (k, v) => { const el = G.$(`[data-v="${k}"]`, app); if (el && el.textContent !== v) el.textContent = v; };
+    const setDet = (k, html) => { const el = G.$(`[data-det="${k}"]`, app); if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };
+    const linhaDet = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
+    const soma = (ls, campo = 'quantidade') => ls.reduce((s, x) => s + (Number(x[campo]) || 0), 0);
+
+    // ----------------------------------------------------------------
+    // Dados
+    // ----------------------------------------------------------------
+    async function carregar() {
+      const hoje = G.hojeSP();
+      const inicio = `${hoje}T00:00:00-03:00`;
+      try {
+        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_em, jateamento_liberado_em, esmaltacao_em, recebido_em, expedicao_em, total_embalado, recebido, falta, falta_justificada, sobra_gerada';
+        const [ativos, apontadosHoje, expedidosHoje, sobras, perdas] = await Promise.all([
+          G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ATIVOS)),
+          G.q(G.sb.from('gaiola_ciclos').select('quantidade, origem').eq('data_apontamento', hoje).neq('status', 'cancelada')),
+          G.q(G.sb.from('gaiola_ciclos').select(campos).gte('expedicao_em', inicio)),
+          G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
+          G.q(G.sb.from('gaiola_justificativas').select('motivo_nome, quantidade').gte('criado_em', inicio)),
+        ]);
+        D = { ativos, apontadosHoje, expedidosHoje, sobras, perdas };
+        G.$('[data-erro]', app).classList.add('oculto');
+        G.$('[data-vivo]', app).classList.remove('off');
+        G.$('[data-vivo]', app).textContent = 'Ao vivo';
+        desenhar();
+      } catch (e) {
+        G.$('[data-erro]', app).textContent = e.message === G.SEM_REDE ? 'Sem conexão — os números podem estar desatualizados.' : e.message;
+        G.$('[data-erro]', app).classList.remove('oculto');
+        G.$('[data-vivo]', app).classList.add('off');
+        G.$('[data-vivo]', app).textContent = 'Sem conexão';
+      }
+    }
+
+    const porStatus = (st) => D.ativos.filter((c) => st.includes(c.status));
+    const lotesDe = (k) => {
+      if (k === 'expedido') return D.expedidosHoje;
+      const e = ETAPAS.find((x) => x.k === k);
+      return e ? porStatus(e.st) : [];
+    };
+
+    function desenhar() {
+      const { ativos, apontadosHoje, expedidosHoje, sobras, perdas } = D;
+      // Produzido hoje
+      const internas = apontadosHoje.filter((c) => c.origem === 'interna'), externas = apontadosHoje.filter((c) => c.origem === 'externa');
+      setV('produzido', G.fmtNum(soma(internas)));
+      setDet('produzido', linhaDet('Gaiolas', internas.length) + (externas.length ? linhaDet('Externas (etiqueta azul)', `${G.fmtNum(soma(externas))} pç`) : ''));
+      // Bruto no pátio (tudo que ainda não foi esmaltado)
+      const patio = porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']);
+      setV('patio', G.fmtNum(soma(patio)));
+      const porPeca = new Map();
+      patio.forEach((c) => { const k = `${c.codigo_peca} · ${c.cliente}`; porPeca.set(k, (porPeca.get(k) || 0) + c.quantidade); });
+      setDet('patio', [...porPeca.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Pátio vazio</span>');
+      // Etapas
+      const jat = porStatus(['aguardando_jateamento']), esm = porStatus(['disponivel_esmaltacao']), emEsm = porStatus(['em_esmaltacao']), emb = porStatus(['aguardando_embalagem']);
+      setV('jateamento', G.fmtNum(soma(jat))); setDet('jateamento', linhaDet('Gaiolas', jat.length));
+      setV('esmaltar', G.fmtNum(soma(esm))); setDet('esmaltar', linhaDet('Gaiolas', esm.length));
+      setV('esmaltando', G.fmtNum(soma(emEsm))); setDet('esmaltando', linhaDet('Lotes', emEsm.length) + (emEsm.some((c) => c.origem === 'externa') ? linhaDet('Externos', emEsm.filter((c) => c.origem === 'externa').length) : ''));
+      setV('embalagem', G.fmtNum(soma(emb))); setDet('embalagem', linhaDet('Lotes', emb.length));
+      // Embalado hoje
+      setV('embalado', G.fmtNum(soma(expedidosHoje, 'total_embalado')));
+      setDet('embalado', linhaDet('Lotes registrados', expedidosHoje.length) + (soma(expedidosHoje, 'sobra_gerada') ? linhaDet('Sobra para o estoque', G.fmtNum(soma(expedidosHoje, 'sobra_gerada'))) : ''));
+      // Sobras
+      setV('sobras', G.fmtNum(soma(sobras, 'saldo')));
+      setDet('sobras', linhaDet('Itens', sobras.length) + (sobras.length ? linhaDet('Mais antiga', G.haQuanto(sobras.map((s) => s.parado_desde).filter(Boolean).sort()[0])) : ''));
+      // Perdas do dia (faltas justificadas hoje = perda real)
+      setV('perdas', G.fmtNum(soma(perdas)));
+      const porMotivo = new Map();
+      perdas.forEach((p) => porMotivo.set(p.motivo_nome, (porMotivo.get(p.motivo_nome) || 0) + p.quantidade));
+      setDet('perdas', [...porMotivo.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Nenhuma perda justificada hoje</span>');
+      // Pendências
+      const corr = porStatus(['correcao_producao']), mais = porStatus(['correcao_quantidade']), faltas = porStatus(['pendente_justificativa']);
+      const nPend = corr.length + mais.length + faltas.length;
+      setV('pendencias', String(nPend));
+      setDet('pendencias', linhaDet('Faltas a justificar', `${faltas.length} · ${G.fmtNum(faltas.reduce((s, c) => s + (c.falta || 0) - (c.falta_justificada || 0), 0))} pç`) + linhaDet('Correções (recusa)', corr.length) + linhaDet('"A mais" a corrigir', mais.length));
+      G.$('[data-card="pendencias"]', app).classList.toggle('alerta', nPend > 0);
+      // Funil
+      ETAPAS.forEach((e) => {
+        const ls = lotesDe(e.k);
+        setV(`funil_${e.k}_pecas`, G.fmtNum(soma(ls, e.k === 'expedido' ? 'total_embalado' : 'quantidade')));
+        setV(`funil_${e.k}_gaiolas`, `${ls.length} ${ls.length === 1 ? 'lote' : 'lotes'}`);
+      });
+    }
+
+    // ----------------------------------------------------------------
+    // Listas ao tocar
+    // ----------------------------------------------------------------
+    function desde(c) {
+      return { aguardando_jateamento: c.producao_em, disponivel_esmaltacao: c.jateamento_liberado_em || c.producao_em, correcao_producao: c.aberto_em,
+        em_esmaltacao: c.esmaltacao_em, aguardando_embalagem: c.recebido_em }[c.status] || c.expedicao_em || c.aberto_em;
+    }
+    function listaLotes(titulo, lotes, campoQtd = 'quantidade') {
+      const ord = lotes.slice().sort((a, b) => String(desde(a)).localeCompare(String(desde(b))));
+      G.modal({
+        titulo: `${titulo} — ${ord.length} ${ord.length === 1 ? 'lote' : 'lotes'}`,
+        corpo: ord.length ? `<div class="lista-lotes">${ord.map((c) => `
+          <div class="linha-lote">
+            <div><strong>${G.esc(c.gaiola || c.codigo)}</strong> ${c.origem === 'externa' ? '<span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''} ${G.seloStatus(c.status)}
+              <div class="muted">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)}</div></div>
+            <div class="q">${G.fmtNum(c[campoQtd])} pç<div class="muted pequeno" style="font-weight:600">${G.haQuanto(desde(c))}</div></div>
+          </div>`).join('')}</div>` : '<div class="vazio">Nenhum lote.</div>',
+        botoes: [{ texto: 'Fechar' }],
+        largo: true,
+      });
+    }
+    app.addEventListener('click', (e) => {
+      if (!D) return;
+      const et = e.target.closest('[data-etapa]');
+      if (et) {
+        const etapa = ETAPAS.find((x) => x.k === et.dataset.etapa);
+        return listaLotes(etapa.ajuda, lotesDe(etapa.k), etapa.k === 'expedido' ? 'total_embalado' : 'quantidade');
+      }
+      const c = e.target.closest('[data-lista]');
+      if (!c) return;
+      const k = c.dataset.lista;
+      if (k === 'patio') return listaLotes('Bruto no pátio', porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']));
+      if (k === 'esmaltar') return listaLotes('A esmaltar', porStatus(['disponivel_esmaltacao']));
+      if (k === 'pendencias') return listaLotes('Pendências', porStatus(['correcao_producao', 'correcao_quantidade', 'pendente_justificativa']));
+      if (k === 'sobras') {
+        return G.modal({
+          titulo: 'Sobras no estoque da Expedição',
+          corpo: D.sobras.length ? `<div class="lista-lotes">${D.sobras.slice().sort((a, b) => b.saldo - a.saldo).map((s) => `<div class="linha-lote"><div><strong>${G.esc(s.codigo_peca)}</strong><div class="muted">${G.esc(s.cliente)}</div></div><div class="q">${G.fmtNum(s.saldo)} pç<div class="muted pequeno" style="font-weight:600">parada ${G.haQuanto(s.parado_desde)}</div></div></div>`).join('')}</div>` : '<div class="vazio">Sem sobras no estoque.</div>',
+          botoes: [{ texto: 'Fechar' }],
+        });
+      }
+      if (k === 'perdas') {
+        const m = new Map();
+        D.perdas.forEach((p) => m.set(p.motivo_nome, (m.get(p.motivo_nome) || 0) + p.quantidade));
+        return G.modal({
+          titulo: 'Perdas do dia por motivo',
+          corpo: m.size ? `<div class="lista-lotes">${[...m.entries()].sort((a, b) => b[1] - a[1]).map(([k2, v]) => `<div class="linha-lote"><div>${G.esc(k2)}</div><div class="q">${G.fmtNum(v)} pç</div></div>`).join('')}</div>
+            <p class="muted pequeno" style="margin-top:10px">Perda real = faltas justificadas pela Esmaltação hoje. Sobra de embalagem não entra aqui.</p>` : '<div class="vazio">Nenhuma perda justificada hoje.</div>',
+          botoes: [{ texto: 'Fechar' }],
+        });
+      }
+      const etapa = { jateamento: 'jateamento', esmaltacao: 'esmaltacao', embalagem: 'embalagem', expedido: 'expedido' }[k];
+      if (etapa) { const e2 = ETAPAS.find((x) => x.k === etapa); listaLotes(e2.ajuda, lotesDe(etapa), etapa === 'expedido' ? 'total_embalado' : 'quantidade'); }
+    });
+
+    // ----------------------------------------------------------------
+    // Realtime + conferência a cada minuto + virada do dia
+    // ----------------------------------------------------------------
+    let timer = null, dia = G.hojeSP();
+    const agendar = () => { clearTimeout(timer); timer = setTimeout(carregar, 600); };
+    G.sb.channel('gerencia')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, agendar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_justificativas' }, agendar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_estoque_mov' }, agendar)
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(); });
+    setInterval(() => {
+      if (G.hojeSP() !== dia) { dia = G.hojeSP(); agendar(); }
+      else if (!document.hidden) carregar();
+    }, 60000);
+    carregar();
+  })();
+  </script>
+</body>
+</html>

@@ -379,13 +379,13 @@
   // Páginas e menu (cada perfil só vê o que pode)
   // ------------------------------------------------------------------
   G.PAGINAS = [
-    { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: false },
+    { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: true },
     { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: false },
     { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: false },
     { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: false },
-    { arq: 'telao.html', nome: 'Telão', perfis: ['gerencia'], pronta: false },
+    { arq: 'telao.html', nome: 'Telão', perfis: ['gerencia'], pronta: true },
     { arq: 'admin.html', nome: 'Admin', perfis: [], pronta: true },
   ];
   G.podeVer = (eu, arq) => {
@@ -416,7 +416,7 @@
   };
 
   // Página de PC/gerência: login + perfil. Retorna o usuário ou null (já desenhou a tela).
-  G.abrirPagina = async ({ arq, titulo, cabecalho, conteudo }) => {
+  G.abrirPagina = async ({ arq, titulo, cabecalho, conteudo, horasInativo = G.HORAS_INATIVO_PESSOAL }) => {
     let eu;
     try { eu = await G.carregarEu(); } catch (e) {
       conteudo.innerHTML = `<div class="pagina-estreita"><div class="aviso erro">${G.esc(e.message)}</div></div>`;
@@ -427,7 +427,7 @@
       G.telaLogin(conteudo, { titulo, aoEntrar: () => location.reload() });
       return null;
     }
-    if (await G.vigiarInatividade(G.HORAS_INATIVO_PESSOAL)) return null;
+    if (horasInativo && (await G.vigiarInatividade(horasInativo))) return null;
     G.cabecalho(cabecalho, { titulo, pagina: arq, eu });
     if (!G.podeVer(eu, arq)) {
       const outras = G.paginasDe(eu);
