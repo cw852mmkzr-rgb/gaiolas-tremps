@@ -43,6 +43,8 @@ Usuário bloqueado não entra mais. Nada é apagado.
 2. No celular do setor, aponte a câmera para o QR e abra o link **no Chrome** (o NFC só funciona no Chrome do Android).
 3. O celular mostra *"Celular pareado: Esmaltação 01"*. O QR vale 30 min e só pode ser usado uma vez.
 
+Também dá para parear de dentro do app: entrar → **Ler QR de ativação**. No **iPhone** use sempre esse botão: primeiro instale o app (Safari › Compartilhar › Adicionar à Tela de Início), abra pelo ícone e pareie lá dentro. O app instalado não enxerga o pareamento feito no Safari, e sem instalar o alarme não toca com o iPhone bloqueado (precisa iOS 16.4+). O iPhone não lê NFC: use o QR da etiqueta.
+
 Nesse celular, só quem tem o perfil do setor consegue fazer as etapas (admin sempre pode).
 Celular perdido: **Bloquear** (para na hora).
 

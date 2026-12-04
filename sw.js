@@ -1,7 +1,7 @@
 /* Service worker — Gestão Gaiolas NFC
    Só faz cache dos arquivos ESTÁTICOS do próprio site.
    NUNCA faz cache das chamadas ao Supabase (nem de nada fora deste domínio). */
-const VERSAO = 'gaiolas-v8';
+const VERSAO = 'gaiolas-v9';
 const ESTATICOS = [
   './', 'index.html', 'admin.html', 'folha.html', 'pcp.html', 'gerencia.html', 'telao.html', 'historico.html', 'perdas.html', 'relatorios.html', 'shared.js', 'shared.css', 'celular.js', 'manifest.json',
   'icones/icone.svg', 'icones/icone-192.png', 'icones/icone-512.png',

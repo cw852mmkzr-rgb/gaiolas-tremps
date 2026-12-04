@@ -285,6 +285,35 @@
     });
   }
 
+  // Parear lendo o QR de dentro do app. Necessário no iPhone: o app instalado na tela
+  // inicial não enxerga o que foi feito no Safari, então a câmera do celular não serve.
+  function lerQRAtivacao() {
+    let cam = null, fechado = false;
+    const corpo = G.el(`<div class="pilha">
+      <p class="muted">Aponte para o QR de ativação que aparece em Admin › Celulares.</p>
+      <div data-camera></div>
+    </div>`);
+    const m = G.modal({ titulo: 'Ler QR de ativação', corpo, aoFechar: () => { fechado = true; cam && cam.parar(); cam = null; } });
+    const iniciar = () => {
+      if (fechado) return;
+      G.lerQR(G.$('[data-camera]', corpo), (txt) => {   // o leitor para sozinho depois de ler
+        let cod = null;
+        try { cod = new URL(txt).searchParams.get('ativar'); } catch (_) {}
+        if (!cod) { const r = /[?&]ativar=([^&#\s]+)/.exec(txt); if (r) cod = decodeURIComponent(r[1]); }
+        if (!cod) {
+          m.erro(G.codigoGaiola(txt) ? 'Esse QR é de uma gaiola. Leia o QR de ativação do celular.' : 'Esse QR não é de ativação.');
+          G.vibrar([60, 60, 60]);
+          setTimeout(iniciar, 1500);   // volta a ler
+          return;
+        }
+        m.fechar();
+        G.vibrar(60);
+        irPara('ativar=' + encodeURIComponent(cod));
+      }).then((c) => { if (fechado) c.parar(); else cam = c; }, (e) => m.erro(e.message));
+    };
+    iniciar();
+  }
+
   // Se a gaiola foi lida por NFC, o UID da tag tem que ser o cadastrado.
   async function conferirTag(cod) {
     const l = C.leitura;
@@ -312,11 +341,13 @@
     if (!token) {
       app.innerHTML = `<div class="pagina-estreita pilha">
         <div class="aviso atencao"><strong>Este celular não está pareado.</strong><br>
-        As etapas só podem ser feitas num celular pareado do setor. Peça o QR de ativação ao administrador.
+        As etapas só podem ser feitas num celular pareado do setor. Peça o QR de ativação ao administrador e leia pelo botão abaixo.
         ${G.temPerfil(eu, 'pcp', 'gerencia') ? '<br>Você pode ler as tags para ver as gaiolas.' : ''}</div>
-        <button class="btn btn-primario btn-grande" data-ler>Ler gaiola</button>
+        <button class="btn btn-primario btn-grande" data-ler-ativacao>Ler QR de ativação</button>
+        <button class="btn btn-grande" data-ler>Ler gaiola</button>
         ${linksPaginas}
       </div>`;
+      G.$('[data-ler-ativacao]', app).addEventListener('click', lerQRAtivacao);
       G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
       return;
     }
