@@ -587,6 +587,41 @@
   };
 
   // Página de PC/gerência: login + perfil. Retorna o usuário ou null (já desenhou a tela).
+  // Desparear o aparelho (celular/PC de setor): só com usuário e PIN de ADMIN. Tira o pareamento
+  // deste navegador e exclui o aparelho em Admin › Celulares (gaiola_excluir_dispositivo).
+  G.desparearAparelho = () => {
+    const d = G.dispositivo();
+    const corpo = G.el(`<div class="pilha">
+      <p>Este aparelho está pareado como <strong>${G.esc(d ? d.apelido : 'aparelho de setor')}</strong>${d ? ` (${G.esc(G.setorNome(d.setor))})` : ''}.
+        Desparear tira o pareamento e o exclui da lista de Celulares. Depois ele funciona como um navegador comum (login com usuário e PIN).</p>
+      <div class="aviso atencao">Só o <strong>administrador</strong> pode desparear.</div>
+      <label class="campo"><span>Usuário do admin</span><input class="input" data-u autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="campo"><span>PIN do admin</span><input class="input mono" data-p type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
+    </div>`);
+    G.modal({
+      titulo: 'Desparear este aparelho',
+      corpo,
+      botoes: [{ texto: 'Cancelar' }, { texto: 'Desparear', classe: 'btn-perigo', acao: async () => {
+        let idAparelho = null;
+        try { const a = await G.rpc('gaiola_meu_setor', { p_token: G.token() }); idAparelho = a && a.dispositivo_id; } catch (_) {}
+        const eu = await G.entrar(G.$('[data-u]', corpo).value, G.$('[data-p]', corpo).value);
+        if (!(eu.perfis || []).includes('admin')) {
+          try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
+          setTimeout(() => location.reload(), 1500);   // volta a entrar como o aparelho
+          throw new Error('Só o administrador pode desparear este aparelho.');
+        }
+        if (idAparelho) {
+          try { await G.rpc('gaiola_excluir_dispositivo', { p_id: idAparelho, p_motivo: 'Despareado no próprio aparelho' }); }
+          catch (e) { G.toast('Despareado, mas não consegui excluir da lista: ' + e.message, 'erro', 8000); }
+        }
+        G.esquecerPareamento();
+        G.marcarUso && G.marcarUso(true);
+        location.replace('./');   // já logado como admin: cai no menu inicial
+      } }],
+    });
+    setTimeout(() => { const i = G.$('[data-u]', corpo); if (i) i.focus(); }, 50);
+  };
+
   G.abrirPagina = async ({ arq, titulo, cabecalho, conteudo, horasInativo = G.HORAS_INATIVO_PESSOAL }) => {
     let eu;
     try { eu = await G.carregarEu(); } catch (e) {
@@ -597,6 +632,19 @@
       cabecalho.innerHTML = '';
       // Quem entra sempre cai no menu inicial (pedido 04/12), seja qual for a tela do login.
       G.telaLogin(conteudo, { titulo, aoEntrar: () => location.replace('./') });
+      return null;
+    }
+    // Navegador pareado como aparelho de setor: as telas de gestão não abrem aqui.
+    if (G.ehCelular(eu)) {
+      const d = G.dispositivo();
+      cabecalho.innerHTML = '';
+      conteudo.innerHTML = `<div class="pagina-estreita"><div class="card pilha" style="margin-top:24px">
+        <h2>Este navegador está pareado como aparelho de setor</h2>
+        <p class="muted">Ele é <strong>${G.esc(d ? d.apelido : 'um aparelho de setor')}</strong>${d ? ` (${G.esc(G.setorNome(d.setor))})` : ''} e entra sozinho, sem usuário e PIN. Por isso as telas de gestão (${G.esc(titulo)}) não abrem aqui.</p>
+        <p class="muted">Se ele foi pareado por engano, desparear com o PIN do administrador:</p>
+        <div class="linha"><button class="btn btn-perigo" data-desparear>Desparear este aparelho</button><a class="btn" href="./">Ir para a tela do setor</a></div>
+      </div></div>`;
+      G.$('[data-desparear]', conteudo).addEventListener('click', G.desparearAparelho);
       return null;
     }
     if (horasInativo && (await G.vigiarInatividade(horasInativo))) return null;

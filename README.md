@@ -53,6 +53,7 @@ Também dá para parear de dentro do app: entrar → **Ler QR de ativação**. N
 
 Esse celular só faz as etapas do setor dele.
 Celular perdido: **Bloquear** (para na hora).
+Pareou por engano? No próprio aparelho, embaixo da tela do setor: **Desparear este aparelho** (pede usuário e PIN do admin). Aparelho já bloqueado/excluído mostra **Entrar com usuário e PIN**, que esquece o pareamento daquele navegador.
 **Excluir** (só Admin): o aparelho para na hora, perde os alarmes e sai da lista. Se nunca registrou nada, é apagado de vez; se já registrou, o nome continua no histórico das gaiolas (`gaiola_excluir_dispositivo`, `sql/excluir_dispositivo.sql`). Para voltar a usar, pareie de novo.
 
 ## Gravar uma tag (NTAG215)

@@ -112,9 +112,15 @@
       } catch (e) {
         desenharCab(null);
         const bloqueado = e.status === 403;
+        // Aparelho bloqueado/excluído pelo admin: o pareamento deste navegador não vale mais.
+        // Dá para esquecê-lo aqui e usar como navegador comum (login com usuário e PIN).
+        const esquecer = () => { G.esquecerPareamento(); aplicarSetor(); C.eu = null; C.euCarregado = false; history.replaceState(null, '', location.pathname); rota(); };
         return telaMensagem({
-          titulo: bloqueado ? 'Celular bloqueado' : 'Sem conexão', texto: e.message,
-          botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }],
+          titulo: bloqueado ? 'Aparelho bloqueado' : 'Sem conexão',
+          texto: bloqueado ? 'Este aparelho foi bloqueado ou excluído pelo administrador. Se ele não é mais de um setor, entre com usuário e PIN.' : e.message,
+          botoes: bloqueado
+            ? [{ texto: 'Entrar com usuário e PIN', classe: 'btn-primario', acao: esquecer }, { texto: 'Tentar de novo', acao: rota }]
+            : [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }],
         });
       }
     }
@@ -549,7 +555,9 @@
         <div class="aviso erro oculto" data-erro-pend style="margin-top:12px"></div>
         ${s !== 'producao' ? '<div data-enviados-box class="oculto"><div class="titulo-secao"><span>Avisos que este setor mandou hoje</span></div><div data-enviados></div></div>' : ''}
         ${linksPaginas}
+        <div class="rodape-aparelho"><button type="button" class="btn btn-fantasma btn-pequeno" data-desparear>Desparear este aparelho</button></div>
       </div>`;
+    G.$('[data-desparear]', app).addEventListener('click', G.desparearAparelho);
     const bl = G.$('[data-ler]', app);
     if (bl) bl.addEventListener('click', abrirLeitor);
     const be = G.$('[data-etiqueta]', app);
