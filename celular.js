@@ -812,7 +812,7 @@
       }
       // Lida na mão (NFC ou QR da etiqueta) nos últimos 2 min? Tocar na lista ou digitar não conta.
       const l = C.leitura;
-      const lidaNaMao = !!(cod && l && l.codigo === cod && (l.via === 'nfc' || l.via === 'qr') && Date.now() - l.em < 120000);
+      const lidaNaMao = !!(cod && l && l.codigo === cod && ['nfc', 'qr', 'link'].includes(l.via) && Date.now() - l.em < 120000);
       const problemaTag = cod ? await conferirTag(cod) : null;
       if (problemaTag) { G.vibrar([300, 100, 300]); G.bipe('erro'); return telaVer(alvo, eu, problemaTag); }
       if (ler.pode_agir) return telaAcao(ler, eu, lidaNaMao);
@@ -1583,5 +1583,13 @@
     }));
   }
 
+  // Gaiola aberta POR FORA do app (tag NFC encostada com o app fechado, ou QR lido pela
+  // câmera do celular): conta como lida na mão e já abre a etapa (decidido em 04/12).
+  // Só vale para a abertura da página; tocar na lista ou digitar o número continua não valendo.
+  (() => {
+    const p = params();
+    const cod = p.get('g') ? G.codigoGaiola(p.get('g')) : null;
+    if (cod && !p.get('alarme')) C.leitura = { codigo: cod, via: 'link', serial: '', em: Date.now() };
+  })();
   rota();
 })();

@@ -65,7 +65,7 @@ Tag perdida ou danificada: **Situação**. **Etiqueta** imprime o QR de reserva 
 A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correções, faltas e "a mais" aparecem primeiro, em vermelho, com vibração e som.
 **Ler gaiola** abre a etapa da vez. Se a gaiola estiver em outro setor, o celular só mostra os dados.
 - **Produção:** apontar (tocar em ESMALTAR ou JATEAR registra), liberar depois do jateamento, corrigir uma recusa e corrigir uma quantidade que chegou a mais.
-- **Esmaltação:** iniciar e recusar **só com a gaiola lida na mão** (tag NFC ou QR da etiqueta de reserva; tocar na lista ou digitar o número não libera), recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
+- **Esmaltação:** iniciar e recusar **só com a gaiola lida na mão** (tag NFC ou QR da etiqueta, pelo app ou abrindo direto pela tag/câmera do celular; tocar na lista ou digitar o número não libera), recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
 - **Expedição:** "Recebi" (opcional) e registrar: confere a etiqueta, embalagens × capacidade, sobra do estoque e sobra que não coube. O resumo mostra antes se vai dar FALTA, A MAIS ou se confere.
 
 Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso só aparece com a resposta do banco.
@@ -126,7 +126,7 @@ supabase functions deploy ler-etiqueta --project-ref pbxdedltrnnsfihissuq
 A chave do Gemini vai só no secret do Supabase. Nunca coloque essa chave em arquivo deste repositório.
 
 ## Testar antes do piloto (celular pessoal + QR no lugar da tag)
-O QR da etiqueta (Admin › Tags › marcar as gaiolas › **Imprimir etiquetas**) faz tudo o que a tag faz, desde que seja lido **pelo botão do app** (Ler gaiola › Ler QR). Abrir o QR pela câmera do celular só mostra a gaiola.
+O QR da etiqueta (Admin › Tags › marcar as gaiolas › **Imprimir etiquetas**) faz tudo o que a tag faz: lido pelo app (Ler gaiola › Ler QR) ou pela câmera do próprio celular.
 Os testes gravam no banco de verdade. Antes do piloto, rode `sql/zerar_testes.sql` uma vez: ele apaga o movimento e mantém usuários, cadastros e gaiolas.
 
 ## Celular sem NFC / tag falhou
