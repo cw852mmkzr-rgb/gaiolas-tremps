@@ -563,6 +563,12 @@
   };
   G.paginasDe = (eu) => G.PAGINAS.filter((p) => p.pronta && G.temPerfil(eu, ...p.perfis));
 
+  // Cargo mostrado embaixo do nome no topo, no lugar da lista de perfis (só exibição;
+  // as permissões continuam pelos perfis). Chave = login do usuário.
+  G.CARGOS = {
+    mike: 'Líder gabaritagem',
+  };
+
   G.cabecalho = (alvo, { titulo, subtitulo = '', pagina = '', menu = true, eu = G.eu } = {}) => {
     const itens = menu && eu ? G.paginasDe(eu) : [];
     // Telas de PC: "Início" volta ao menu inicial (index.html); o logo também volta.
@@ -577,7 +583,7 @@
           ${comInicio ? `<a class="topo-marca" href="./" title="Voltar ao início">${marca}</a>` : `<div class="topo-marca">${marca}</div>`}
           ${comInicio ? `<nav class="topo-menu"><a href="./" class="menu-inicio">${casa}<span>Início</span></a><span class="menu-sep" aria-hidden="true"></span>${itens.map((p) => `<a href="${p.arq}" class="${p.arq === pagina ? 'ativo' : ''}">${G.esc(p.nome)}</a>`).join('')}</nav>` : ''}
           ${eu ? `<div class="topo-usuario">
-            <div class="nome">${G.esc(eu.nome)}<small>${eu.perfis.map((p) => G.PERFIS[p] || p).join(' · ')}</small></div>
+            <div class="nome">${G.esc(eu.nome)}<small>${G.esc(G.CARGOS[eu.usuario] || eu.perfis.map((p) => G.PERFIS[p] || p).join(' · '))}</small></div>
             <button class="btn btn-pequeno" data-sair>Trocar usuário</button>
           </div>` : ''}
         </div>
