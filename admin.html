@@ -13,6 +13,9 @@
       font-size: .78rem; color: var(--muted); padding: 0 4px; }
     .ao-vivo i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
     .ao-vivo.ok i { background: var(--marca-forte); box-shadow: 0 0 0 3px rgba(0, 184, 98, .2); }
+    .codigo-ativacao { display: inline-flex; align-items: baseline; gap: 10px; padding: 8px 14px; border-radius: var(--raio-sm); background: var(--marca-claro); }
+    .codigo-ativacao span { font-size: .8rem; font-weight: 700; color: var(--marca-escura); text-transform: uppercase; letter-spacing: .06em; }
+    .codigo-ativacao b { font-size: 1.5rem; letter-spacing: .12em; color: var(--ink); }
     .resumo { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .resumo .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 8px 14px; min-width: 110px; }
     .resumo .item b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
@@ -234,13 +237,13 @@
       await carregarDispositivos();
       sec.innerHTML = `
         <div class="card pilha" style="margin-bottom:16px">
-          <h2>Parear um celular</h2>
+          <h2>Parear um celular ou computador</h2>
           <div class="setores-escolha">${Object.entries(G.SETORES).map(([k, s], i) => `<label style="--c:${s.cor}"><input type="radio" name="setor" value="${k}" ${i === 0 ? 'checked' : ''}>${s.nome}</label>`).join('')}</div>
           <div class="linha" style="flex-wrap:nowrap">
-            <input class="input" data-apelido maxlength="60" placeholder="Nome do celular">
+            <input class="input" data-apelido maxlength="60" placeholder="Nome do aparelho">
             <button class="btn btn-primario" data-gerar style="white-space:nowrap">Gerar QR de ativação</button>
           </div>
-          <p class="muted pequeno">O QR vale 30 minutos e só pode ser usado uma vez. Leia com a câmera do celular e abra o link no <strong>Chrome</strong> (o NFC só funciona nele).</p>
+          <p class="muted pequeno">O QR (e o código) vale 30 minutos e só pode ser usado uma vez. <strong>Celular:</strong> leia com a câmera e abra no Chrome (o NFC só funciona nele). <strong>Computador</strong> (ex.: Expedição): abra o site, toque em "Parear este aparelho" embaixo do login e digite o código.</p>
         </div>
         <div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Celular</th><th>Setor</th><th>Situação</th><th>Último uso</th><th>Último usuário</th><th></th></tr></thead>
@@ -324,11 +327,11 @@
         <div>${seloSetor(setor)} <strong style="font-size:1.1rem;margin-left:6px">${G.esc(nome)}</strong></div>
         <div data-qr>${svg}</div>
         <div class="contagem num" data-conta>30:00</div>
-        <div class="muted pequeno">Código: <span class="mono">${G.esc(r.codigo)}</span></div>
+        <div class="codigo-ativacao"><span>Código</span><b class="mono">${G.esc(r.codigo)}</b></div>
         <ol class="pequeno" style="text-align:left;margin:4px 0 0;padding-left:20px;color:var(--ink-2)">
-          <li>No celular do setor, abra a câmera e aponte para o QR.</li>
-          <li>Toque no link e abra no Chrome.</li>
-          <li>O celular mostra "Celular pareado: ${G.esc(nome)}".</li>
+          <li><strong>Celular:</strong> abra a câmera, aponte para o QR e abra o link no Chrome.</li>
+          <li><strong>Computador:</strong> abra ${G.esc(G.SITE_URL.replace(/^https?:\/\//, ''))}, clique em "Parear este aparelho" (embaixo do login) e digite o código acima.</li>
+          <li>O aparelho mostra "Celular pareado: ${G.esc(nome)}" e não pede usuário nem PIN.</li>
         </ol>
       </div>`);
       const conta = G.$('[data-conta]', corpo);

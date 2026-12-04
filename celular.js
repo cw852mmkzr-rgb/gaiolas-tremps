@@ -75,13 +75,16 @@
       ${texto ? `<p style="max-width:420px;font-weight:600">${G.esc(texto)}</p>` : ''}
       ${detalhes.length ? `<dl class="dados card" style="text-align:left;width:100%;max-width:420px">${detalhes.map(([k, v]) => `<dt>${G.esc(k)}</dt><dd>${G.esc(v)}</dd>`).join('')}</dl>` : ''}
       <div class="acoes-rodape" style="width:100%;max-width:360px">
-        <button class="btn btn-primario btn-grande" data-ler>Ler próxima gaiola</button>
-        <button class="btn btn-grande" data-inicio>Voltar às pendências</button>
+        ${semLeitura() ? '' : '<button class="btn btn-primario btn-grande" data-ler>Ler próxima gaiola</button>'}
+        <button class="btn btn-grande ${semLeitura() ? 'btn-primario' : ''}" data-inicio>Voltar às pendências</button>
       </div>
     </div>`;
-    G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
+    const bl = G.$('[data-ler]', app);
+    if (bl) bl.addEventListener('click', abrirLeitor);
     G.$('[data-inicio]', app).addEventListener('click', () => irPara(''));
   }
+  // Expedição (computador) não lê gaiola: escolhe da lista.
+  function semLeitura() { const d = G.dispositivo(); return !!(d && d.setor === 'expedicao'); }
 
   function irPara(busca) {
     history.pushState(null, '', busca ? '?' + busca : location.pathname);
@@ -236,8 +239,10 @@
         G.vibrar(120);
         telaMensagem({
           icone: '✓', tipo: 'ok',
-          titulo: `Celular pareado: ${r.apelido}`,
-          texto: `Este celular agora é da ${G.setorNome(r.setor)}. Não precisa de usuário nem PIN: ao ler a tag ou o QR da gaiola, ele já abre a etapa da ${G.setorNome(r.setor)}.`,
+          titulo: `Aparelho pareado: ${r.apelido}`,
+          texto: r.setor === 'expedicao'
+            ? 'Este aparelho agora é da Expedição. Não precisa de usuário nem PIN: as gaiolas para conferir aparecem na tela.'
+            : `Este aparelho agora é da ${G.setorNome(r.setor)}. Não precisa de usuário nem PIN: ao ler a tag ou o QR da gaiola, ele já abre a etapa da ${G.setorNome(r.setor)}.`,
           botoes: [{ texto: 'Continuar', classe: 'btn-primario', acao: rota }],
         });
       } catch (e) {
@@ -259,7 +264,7 @@
         if (!G.token()) history.replaceState(null, '', location.pathname);
         rota();
       },
-      rodape: d ? '' : '<button type="button" class="login-parear" data-parear>Celular de setor? Parear com o QR de ativação</button>',
+      rodape: d ? '' : '<button type="button" class="login-parear" data-parear>Celular ou computador de setor? Parear este aparelho</button>',
     });
     const bp = G.$('[data-parear]', app);
     if (bp) bp.addEventListener('click', lerQRAtivacao);
@@ -430,12 +435,23 @@
   // inicial não enxerga o que foi feito no Safari, então a câmera do celular não serve.
   function lerQRAtivacao() {
     let cam = null, fechado = false;
+    const pc = !window.matchMedia('(pointer: coarse)').matches;   // computador: sem câmera, digita o código
     const corpo = G.el(`<div class="pilha">
-      <p class="muted">Aponte para o QR de ativação que aparece em Admin › Celulares.</p>
-      <div data-camera></div>
-      ${BOTAO_FOTO_QR}
+      <label class="campo" style="margin:0"><span>Código de ativação</span>
+        <div class="linha" style="flex-wrap:nowrap">
+          <input class="input input-grande mono" data-codigo maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: 3F9A1C07B2" style="text-transform:uppercase">
+          <button class="btn btn-primario" type="button" data-parear-cod>Parear</button>
+        </div>
+        <small>Aparece em Admin › Celulares, embaixo do QR, depois de "Gerar QR de ativação".</small>
+      </label>
+      <div class="${pc ? 'oculto' : ''}" data-cam-box>
+        <p class="muted">Ou aponte a câmera para o QR de ativação.</p>
+        <div data-camera></div>
+        ${BOTAO_FOTO_QR}
+      </div>
+      ${pc ? '<button class="btn btn-fantasma btn-pequeno" type="button" data-usar-cam>Usar a câmera para ler o QR</button>' : ''}
     </div>`);
-    const m = G.modal({ titulo: 'Ler QR de ativação', corpo, aoFechar: () => { fechado = true; cam && cam.parar(); cam = null; } });
+    const m = G.modal({ titulo: 'Parear este aparelho', corpo, aoFechar: () => { fechado = true; cam && cam.parar(); cam = null; } });
     const codigoAtivacao = (txt) => {
       let cod = null;
       try { cod = new URL(txt).searchParams.get('ativar'); } catch (_) {}
@@ -457,8 +473,19 @@
         parear(cod);
       }).then((c) => { if (fechado) c.parar(); else cam = c; }, (e) => m.erro(e.message));
     };
-    iniciar();
+    if (pc) {
+      G.$('[data-usar-cam]', corpo).addEventListener('click', (ev) => { ev.currentTarget.remove(); G.$('[data-cam-box]', corpo).classList.remove('oculto'); iniciar(); });
+    } else iniciar();
     ligarFotoQR(corpo, m, (txt) => { const cod = codigoAtivacao(txt); if (cod) parear(cod); });
+    const inCod = G.$('[data-codigo]', corpo);
+    const porCodigo = () => {
+      const cod = inCod.value.trim().toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (cod.length < 6) return m.erro('Digite o código de ativação que aparece no Admin.');
+      parear(cod);
+    };
+    G.$('[data-parear-cod]', corpo).addEventListener('click', porCodigo);
+    inCod.addEventListener('keydown', (e) => { if (e.key === 'Enter') porCodigo(); });
+    if (pc) setTimeout(() => inCod.focus(), 50);
   }
 
   // Se a gaiola foi lida por NFC, o UID da tag tem que ser o cadastrado.
@@ -507,13 +534,13 @@
     aplicarSetor();
     desenharCab(eu);
     const s = ator.setor;
-    const tituloLista = { producao: 'Aguardando liberação do jateamento', esmaltacao: 'Disponíveis para esmaltar', expedicao: 'Em esmaltação e aguardando embalagem' }[s];
+    const tituloLista = { producao: 'Aguardando liberação do jateamento', esmaltacao: 'Disponíveis para esmaltar', expedicao: 'Gaiolas para conferir' }[s];
     app.innerHTML = `
       <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
       <div class="pagina-estreita">
         <div data-alarmes-card></div>
         <div data-alertas></div>
-        <button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>
+        ${s === 'expedicao' ? '<p class="muted" style="margin:4px 0 0">Toque na gaiola da lista para confirmar a chegada ou avisar se teve algo errado.</p>' : '<button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>'}
         ${s === 'esmaltacao' ? '<button class="btn btn-grande" data-etiqueta style="margin-top:10px">Registrar etiqueta azul</button>' : ''}
         ${s === 'esmaltacao' ? '<div data-fila-box class="oculto"><div class="titulo-secao">Fila do PCP para hoje</div><div class="card fila-pcp" data-fila></div></div>' : ''}
         <div class="titulo-secao"><span>${G.esc(tituloLista)}</span><span data-total></span></div>
@@ -523,7 +550,8 @@
         ${s !== 'producao' ? '<div data-enviados-box class="oculto"><div class="titulo-secao"><span>Avisos que este setor mandou hoje</span></div><div data-enviados></div></div>' : ''}
         ${linksPaginas}
       </div>`;
-    G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
+    const bl = G.$('[data-ler]', app);
+    if (bl) bl.addEventListener('click', abrirLeitor);
     const be = G.$('[data-etiqueta]', app);
     if (be) be.addEventListener('click', () => irPara('tela=etiqueta'));
     C.tela = 'inicio';
@@ -1467,172 +1495,107 @@
   }
 
   // ---------------- EXPEDIÇÃO: receber e registrar ----------------
-  function telaExpedicao(c) {
-    const recebido = c.status === 'aguardando_embalagem';
-    montarAcao(c, c.gaiola || c.codigo, c.status, `
-      <div class="card pilha">
-        <dl class="dados" style="font-size:1.05rem">
-          <dt>Cliente</dt><dd>${G.esc(c.cliente)}</dd><dt>Peça</dt><dd>${G.esc(c.codigo_peca)}</dd><dt>Previsto</dt><dd>${G.fmtNum(c.quantidade)}</dd>
-          <dt>Esmaltação</dt><dd>${G.esc(c.esmaltacao_por || '—')} · ${G.fmtDataHora(c.esmaltacao_em)}</dd>
-          ${recebido ? `<dt>Recebido</dt><dd>${G.esc(c.recebido_por)} · ${G.haQuanto(c.recebido_em)}</dd>` : ''}
-        </dl>
-        ${recebido ? '' : '<button class="btn btn-grande" data-receber>Recebi (a gaiola chegou)</button>'}
-        <button class="btn btn-primario btn-grande" data-registrar>Registrar embalagem</button>
-      </div>`);
-    const br = G.$('[data-receber]', app);
-    if (br) br.addEventListener('click', () => executar(br,
-      () => G.rpc('gaiola_expedicao_receber', { p_token: G.token(), p_ciclo: c.id }),
-      { titulo: 'Recebida', texto: 'Agora está aguardando embalagem.', detalhes: [['Lote', c.codigo], ['Peça', c.codigo_peca]] }));
-    G.$('[data-registrar]', app).addEventListener('click', () => formExpedicao(c));
-  }
-
-  async function formExpedicao(c) {
-    let cad;
-    try { cad = await carregarCadastros(); } catch (e) { return mostrarErro(e.message); }
+  // Expedição (computador, sem leitura de nada): só CONFIRMA que chegou certo, ou
+  // registra o que deu errado (quantidade diferente e/ou etiqueta errada). Pedido de 04/12/2026.
+  // Banco: gaiola_expedicao_confirmar (sql/expedicao_confirmar.sql).
+  async function telaExpedicao(c) {
+    try { await carregarCadastros(); } catch (_) {}   // listas de cliente/peça (só para corrigir etiqueta)
     const setorCorrige = c.origem === 'externa' ? 'ESMALTAÇÃO' : 'PRODUÇÃO';
     montarAcao(c, c.gaiola || c.codigo, c.status, `
       <div class="card pilha" data-form>
-        <div class="titulo-secao">1. Confere a etiqueta?</div>
-        <p style="font-size:1.1rem"><strong>${G.esc(c.cliente)}</strong> · <strong>${G.esc(c.codigo_peca)}</strong></p>
-        <div class="sim-nao"><button class="btn btn-grande ativo" data-confere="1">Sim</button><button class="btn btn-grande" data-confere="0">Não</button></div>
-        <div data-corrige class="oculto">
-          <div class="aviso atencao" style="margin-bottom:8px">Corrija abaixo. Fica registrado como erro de etiqueta.</div>
-          ${campo({ k: 'cliente', rotulo: 'Cliente certo', valor: c.cliente, lista: 'dl-cli' })}
-          ${campo({ k: 'codigo_peca', rotulo: 'Cód. / Peça certo', valor: c.codigo_peca, lista: 'dl-pec', max: 60 })}
+        <dl class="dados exp-dados">
+          <dt>Cliente</dt><dd>${G.esc(c.cliente)}</dd>
+          <dt>Peça</dt><dd>${G.esc(c.codigo_peca)}</dd>
+          <dt>Quantidade</dt><dd class="exp-qtd">${G.fmtNum(c.quantidade)} pç</dd>
+          <dt>Esmaltação</dt><dd>${G.esc(c.esmaltacao_por || '—')}${c.esmaltacao_em ? ' · ' + G.fmtDataHora(c.esmaltacao_em) : ''}</dd>
+        </dl>
+        <button class="btn btn-grande btn-confirma" data-certo>✓ Está tudo certo</button>
+        <button class="btn btn-grande btn-contorno-vermelho" data-errado>Teve algo errado</button>
+
+        <div data-errado-box class="oculto pilha">
+          <div class="titulo-secao">Quantas peças chegaram?</div>
+          <div class="stepper"><button class="btn" type="button" data-passo="-1">−</button><input class="input input-grande num" data-f="recebido" inputmode="numeric" pattern="[0-9]*" value="${c.quantidade}"><button class="btn" type="button" data-passo="1">+</button></div>
+          <div class="resultado" data-resultado></div>
+
+          <div class="titulo-secao">A etiqueta confere?</div>
+          <div class="sim-nao"><button class="btn btn-grande ativo" type="button" data-confere="1">Sim</button><button class="btn btn-grande" type="button" data-confere="0">Não</button></div>
+          <div data-corrige class="oculto">
+            <div class="aviso atencao" style="margin-bottom:8px">Corrija abaixo. Fica registrado como erro de etiqueta.</div>
+            ${campo({ k: 'cliente', rotulo: 'Cliente certo', valor: c.cliente, lista: 'dl-cli' })}
+            ${campo({ k: 'codigo_peca', rotulo: 'Cód. / Peça certo', valor: c.codigo_peca, lista: 'dl-pec', max: 60 })}
+          </div>
+
+          <label class="campo"><span>O que aconteceu? (opcional)</span><input class="input" data-f="obs" maxlength="300" placeholder="Ex.: faltou uma camada da gaiola"></label>
+          <button class="btn btn-primario btn-grande" data-enviar>Registrar</button>
         </div>
-
-        <div class="titulo-secao">2. Embalagem</div>
-        <select class="input" data-embalagem></select>
-        <label class="campo"><span>Nº de embalagens fechadas</span>
-          <div class="stepper"><button class="btn" type="button" data-menos="n">−</button><input class="input input-grande num" data-f="n" inputmode="numeric" pattern="[0-9]*" value="0"><button class="btn" type="button" data-mais="n">+</button></div>
-          <small data-total-emb></small>
-        </label>
-
-        <div data-sobra-box class="oculto">
-          <div class="titulo-secao">3. Sobra do estoque</div>
-          <div class="aviso info" data-sobra-aviso></div>
-          <label class="campo"><span>Sobra usada para completar</span>
-            <div class="stepper"><button class="btn" type="button" data-menos="usada">−</button><input class="input input-grande num" data-f="usada" inputmode="numeric" pattern="[0-9]*" value="0"><button class="btn" type="button" data-mais="usada">+</button></div>
-          </label>
-        </div>
-
-        <div class="titulo-secao">4. Sobra que não coube</div>
-        <label class="campo"><span>Peças que sobraram (vão para o estoque)</span>
-          <input class="input input-grande num" data-f="gerada" inputmode="numeric" pattern="[0-9]*" value="0"></label>
-
-        <div class="titulo-secao">5. Resumo</div>
-        <div class="resumo-exp" data-resumo></div>
-        <div class="resultado" data-resultado></div>
-        <label class="campo"><span>Observação (opcional)</span><input class="input" data-f="obs" maxlength="300"></label>
-        <button class="btn btn-primario btn-grande" data-enviar>Confirmar registro</button>
       </div>`);
     const f = G.$('[data-form]', app);
-    const sel = G.$('[data-embalagem]', f), inN = G.$('[data-f="n"]', f), inU = G.$('[data-f="usada"]', f), inG = G.$('[data-f="gerada"]', f);
-    let confere = true, saldo = c.saldo_sobras_item || 0, saldoChave = (c.cliente + '|' + c.codigo_peca).toUpperCase();
-    const atual = () => ({
-      cliente: confere ? c.cliente : val(f, 'cliente'),
-      peca: (confere ? c.codigo_peca : val(f, 'codigo_peca')).toUpperCase(),
-    });
+    const inR = G.$('[data-f="recebido"]', f);
+    let confere = true;
 
-    const montarEmbalagens = () => {
-      const { cliente, peca } = atual();
-      const C1 = cliente.toUpperCase();
-      const nota = (e) => (e.codigo_peca && e.codigo_peca.toUpperCase() === peca ? 0 : 2) + (e.cliente && e.cliente.toUpperCase() === C1 ? 0 : 1);
-      const lista = cad.embalagens.slice().sort((a, b) => nota(a) - nota(b) || a.codigo.localeCompare(b.codigo));
-      const antes = sel.value;
-      sel.innerHTML = lista.length
-        ? lista.map((e) => `<option value="${e.id}" data-cap="${e.capacidade}">${G.esc(e.codigo)} — ${G.fmtNum(e.capacidade)} pç${e.descricao ? ' · ' + G.esc(e.descricao) : ''}${nota(e) === 0 ? ' ★' : ''}</option>`).join('')
-        : '<option value="" data-cap="0">Nenhuma embalagem cadastrada</option>';
-      if (antes && lista.some((e) => String(e.id) === antes)) sel.value = antes;
-    };
-    let timerSaldo = null;
-    const atualizarSaldo = () => {
-      clearTimeout(timerSaldo);
-      timerSaldo = setTimeout(async () => {
-        const { cliente, peca } = atual();
-        const chave = (cliente + '|' + peca).toUpperCase();
-        if (chave === saldoChave) return;
-        saldoChave = chave;
-        try {
-          const r = await G.q(G.sb.from('gaiola_estoque_saldo').select('saldo').eq('cliente', cliente).eq('codigo_peca', peca).maybeSingle());
-          saldo = r ? r.saldo : 0;
-        } catch (_) { saldo = 0; }
-        calcular();
-      }, 400);
-    };
-    function calcular() {
-      const cap = Number((sel.selectedOptions[0] || {}).dataset ? sel.selectedOptions[0].dataset.cap : 0) || 0;
-      const n = inteiro(inN.value) || 0, usada = saldo > 0 ? inteiro(inU.value) || 0 : 0, gerada = inteiro(inG.value) || 0;
-      const total = n * cap, embGaiola = total - usada, chegou = embGaiola + gerada, dif = chegou - c.quantidade;
-      G.$('[data-total-emb]', f).textContent = cap ? `Total embalado: ${G.fmtNum(n)} × ${G.fmtNum(cap)} = ${G.fmtNum(total)} peças` : '';
-      G.$('[data-sobra-box]', f).classList.toggle('oculto', saldo <= 0);
-      G.$('[data-sobra-aviso]', f).textContent = `Há ${G.fmtNum(saldo)} peças em estoque da expedição para este item.`;
-      G.$('[data-resumo]', f).innerHTML = `
-        <span>Total embalado</span><b>${G.fmtNum(total)}</b>
-        ${saldo > 0 ? `<span>− Sobra usada do estoque</span><b>${G.fmtNum(usada)}</b>` : ''}
-        <span>= Embalado da gaiola</span><b>${G.fmtNum(embGaiola)}</b>
-        <span>+ Sobra que não coube</span><b>${G.fmtNum(gerada)}</b>
-        <span class="linha-total">Chegou</span><b class="linha-total">${G.fmtNum(chegou)}</b>
-        <span>Previsto</span><b>${G.fmtNum(c.quantidade)}</b>`;
-      const res = G.$('[data-resultado]', f);
-      let erro = '';
-      if (usada > total) erro = 'A sobra usada não pode ser maior que o total embalado.';
-      else if (usada > saldo) erro = `Só há ${G.fmtNum(saldo)} peças no estoque.`;
-      if (erro) { res.className = 'resultado falta'; res.innerHTML = G.esc(erro); }
-      else if (dif < 0) { res.className = 'resultado falta'; res.innerHTML = `FALTA ${G.fmtNum(-dif)} peças<small>Vai para a Esmaltação justificar</small>`; }
-      else if (dif > 0) { res.className = 'resultado mais'; res.innerHTML = `Chegaram ${G.fmtNum(dif)} peças a mais<small>Volta para a ${setorCorrige} corrigir</small>`; }
-      else { res.className = 'resultado ok'; res.innerHTML = 'Confere com o previsto ✓<small>O lote será encerrado</small>'; }
-      return { cap, n, usada, gerada, erro };
-    }
-
-    G.$$('[data-confere]', f).forEach((b) => b.addEventListener('click', () => {
-      confere = b.dataset.confere === '1';
-      G.$$('[data-confere]', f).forEach((x) => x.classList.toggle('ativo', x === b));
-      G.$('[data-corrige]', f).classList.toggle('oculto', confere);
-      montarEmbalagens(); atualizarSaldo(); calcular();
-    }));
-    ['cliente', 'codigo_peca'].forEach((k) => G.$(`[data-f="${k}"]`, f).addEventListener('input', () => { montarEmbalagens(); atualizarSaldo(); calcular(); }));
-    ligarClientePeca(G.$('[data-corrige]', f));
-    sel.addEventListener('change', calcular);
-    [inN, inU, inG].forEach((i) => i.addEventListener('input', calcular));
-    f.addEventListener('click', (e) => {
-      const mais = e.target.closest('[data-mais]'), menos = e.target.closest('[data-menos]');
-      const k = (mais || menos) && (mais || menos).dataset[mais ? 'mais' : 'menos'];
-      if (!k) return;
-      const i = G.$(`[data-f="${k}"]`, f);
-      i.value = Math.max(0, (inteiro(i.value) || 0) + (mais ? 1 : -1));
-      calcular();
-    });
-    montarEmbalagens();
-    calcular();
-
-    const b = G.$('[data-enviar]', f);
-    b.addEventListener('click', () => executar(b, () => {
-      const { cliente, peca } = atual();
-      exigir(cliente, 'Cliente'); exigir(peca, 'Cód. / Peça');
-      for (const [i, r] of [[inN, 'Nº de embalagens'], [inG, 'Sobra que não coube']].concat(saldo > 0 ? [[inU, 'Sobra usada']] : [])) {
-        if (!(inteiro(i.value) >= 0)) throw new Error(`"${r}" precisa ser um número.`);
-      }
-      const k = calcular();
-      if (k.erro) throw new Error(k.erro);
-      if (k.n > 0 && !sel.value) throw new Error('Escolha a embalagem.');
-      return G.rpc('gaiola_expedicao_registrar', {
-        p_token: G.token(), p_ciclo: c.id, p_cliente: cliente, p_codigo_peca: peca,
-        p_embalagem_id: k.n > 0 ? Number(sel.value) : null, p_embalagens_qtd: k.n,
-        p_sobra_usada: k.usada, p_sobra_gerada: k.gerada, p_obs: val(f, 'obs') || null,
-      });
-    }, (r) => {
-      const det = [['Lote', c.codigo], ['Chegou', G.fmtNum(r.recebido)], ['Previsto', G.fmtNum(c.quantidade)], ['Embalado', G.fmtNum(r.total_embalado)]];
-      if (r.sobra_gerada) det.push(['Sobra p/ estoque', G.fmtNum(r.sobra_gerada)]);
-      if (c.origem === 'interna') det.push(['Tag', `${c.gaiola} ficou disponível`]);
+    const sucesso = (r) => {
+      const det = [['Lote', c.codigo], ['Chegou', G.fmtNum(r.recebido) + ' pç'], ['Previsto', G.fmtNum(c.quantidade) + ' pç']];
+      if (c.origem === 'interna' && c.gaiola) det.push(['Gaiola', `${c.gaiola} ficou disponível`]);
       if (r.status === 'correcao_quantidade') {
         return { tipo: 'atencao', titulo: `Chegaram ${G.fmtNum(r.excesso)} peças a mais`, texto: `Volta para a ${r.corrige === 'esmaltacao' ? 'ESMALTAÇÃO' : 'PRODUÇÃO'} corrigir a quantidade.`, detalhes: det };
       }
       if (r.status === 'pendente_justificativa') {
         return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para a Esmaltação justificar. Os celulares da Esmaltação estão sendo alarmados até alguém tocar em "Vi".', detalhes: det };
       }
-      return { titulo: 'Registrado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', detalhes: det };
+      return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', detalhes: det };
+    };
+
+    // Tudo certo: chegou exatamente o previsto e a etiqueta confere.
+    const bc = G.$('[data-certo]', f);
+    bc.addEventListener('click', async () => {
+      if (!(await G.confirmar(`Confirmar que chegaram ${G.fmtNum(c.quantidade)} peças de ${c.cliente} · ${c.codigo_peca}, com a etiqueta certa? O lote será encerrado.`, { ok: 'Confirmar' }))) return;
+      executar(bc, () => G.rpc('gaiola_expedicao_confirmar', { p_token: G.token(), p_ciclo: c.id, p_recebido: c.quantidade }), sucesso);
+    });
+
+    // Teve algo errado: abre o quadro
+    G.$('[data-errado]', f).addEventListener('click', (ev) => {
+      ev.currentTarget.classList.add('oculto');
+      bc.classList.add('oculto');
+      G.$('[data-errado-box]', f).classList.remove('oculto');
+      inR.focus(); inR.select();
+      calcular();
+    });
+    function calcular() {
+      const n = inteiro(inR.value);
+      const res = G.$('[data-resultado]', f);
+      if (!(n >= 0)) { res.className = 'resultado falta'; res.textContent = 'Digite quantas peças chegaram.'; return; }
+      const dif = n - c.quantidade;
+      if (dif < 0) { res.className = 'resultado falta'; res.innerHTML = `FALTA ${G.fmtNum(-dif)} peças<small>Vai para a Esmaltação justificar</small>`; }
+      else if (dif > 0) { res.className = 'resultado mais'; res.innerHTML = `Chegaram ${G.fmtNum(dif)} peças a mais<small>Volta para a ${setorCorrige} corrigir</small>`; }
+      else { res.className = 'resultado ok'; res.innerHTML = 'Quantidade confere com o previsto ✓'; }
+    }
+    inR.addEventListener('input', calcular);
+    f.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-passo]');
+      if (!p) return;
+      inR.value = Math.max(0, (inteiro(inR.value) || 0) + Number(p.dataset.passo));
+      calcular();
+    });
+    G.$$('[data-confere]', f).forEach((b) => b.addEventListener('click', () => {
+      confere = b.dataset.confere === '1';
+      G.$$('[data-confere]', f).forEach((x) => x.classList.toggle('ativo', x === b));
+      G.$('[data-corrige]', f).classList.toggle('oculto', confere);
     }));
+    ligarClientePeca(G.$('[data-corrige]', f));
+
+    const be = G.$('[data-enviar]', f);
+    be.addEventListener('click', () => executar(be, () => {
+      const n = inteiro(inR.value);
+      if (!(n >= 0)) throw new Error('Digite quantas peças chegaram.');
+      const cliente = confere ? '' : exigir(val(f, 'cliente'), 'Cliente certo');
+      const peca = confere ? '' : exigir(val(f, 'codigo_peca'), 'Cód. / Peça certo').toUpperCase();
+      const mudouEtiqueta = !confere && (cliente !== c.cliente || peca !== String(c.codigo_peca).toUpperCase());
+      if (n === c.quantidade && !mudouEtiqueta) throw new Error('Nada diferente do previsto. Se está tudo certo, volte e toque em "Está tudo certo".');
+      return G.rpc('gaiola_expedicao_confirmar', {
+        p_token: G.token(), p_ciclo: c.id, p_recebido: n,
+        p_cliente: confere ? null : cliente, p_codigo_peca: confere ? null : peca, p_obs: val(f, 'obs') || null,
+      });
+    }, sucesso));
   }
 
   // Gaiola aberta POR FORA do app (tag NFC encostada com o app fechado, ou QR lido pela
