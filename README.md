@@ -87,6 +87,7 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 
 **Ativar em cada celular de setor (uma vez):** entrar no app (Chrome do Android) → tela inicial → **Ativar alarmes** → **Permitir**.
 Se aparecer "Alarmes bloqueados", libere em: cadeado ao lado do endereço → Permissões → Notificações → Permitir.
+**Testar:** com os alarmes ligados, toque em **Testar alarme** e bloqueie a tela. Em ~15 s chega uma notificação de teste só nesse celular (não cria alarme nem entra no histórico). Se não chegar: Chrome › Bateria › Sem restrições, "Não perturbe" desligado e volume de notificação ligado.
 
 Por dentro:
 - tabelas `gaiola_alarmes` e `gaiola_push_inscricoes`;

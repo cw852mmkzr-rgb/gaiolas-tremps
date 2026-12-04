@@ -664,6 +664,35 @@
     const j = sub.toJSON();
     await G.rpc('gaiola_push_inscrever', { p_token: G.token(), p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
   }
+  // Teste: o servidor espera 15 s (tempo de bloquear a tela) e manda uma notificação só para
+  // este celular. Não cria alarme nem aparece no histórico. Edge gaiolas-push { teste: true }.
+  function ligarTesteAlarme(box) {
+    const bt = G.$('[data-testar]', box), msg = G.$('[data-teste-msg]', box);
+    bt.addEventListener('click', async () => {
+      bt.disabled = true;
+      msg.classList.remove('oculto');
+      let s = 15;
+      msg.innerHTML = `<strong>Bloqueie a tela agora.</strong> A notificação de teste chega em <b data-seg>${s}</b> s.`;
+      const tm = setInterval(() => { s = Math.max(0, s - 1); const b = G.$('[data-seg]', msg); if (b) b.textContent = s; }, 1000);
+      try {
+        const r = await G.funcao('gaiolas-push', { teste: true, token: G.token(), atraso: 15 });
+        clearInterval(tm);
+        if (r && r.ok) {
+          msg.innerHTML = `<strong>Teste enviado.</strong> Se a notificação <u>não</u> chegou com a tela bloqueada:
+            <ul><li>Configurações › Apps › Chrome › Bateria › <b>Sem restrições</b></li>
+            <li>"Não perturbe" desligado (ou o Chrome como exceção)</li>
+            <li>Volume de notificação ligado</li>
+            <li>iPhone: o app precisa estar instalado na Tela de Início e aberto pelo ícone</li></ul>`;
+        } else {
+          msg.innerHTML = `<span style="color:var(--vermelho)">${G.esc((r && r.error) || 'O servidor não conseguiu enviar o teste.')}</span>`;
+        }
+      } catch (e) {
+        clearInterval(tm);
+        msg.innerHTML = `<span style="color:var(--vermelho)">Não consegui pedir o teste: ${G.esc(e.message)}</span>`;
+      } finally { bt.disabled = false; }
+    });
+  }
+
   async function cardAlarmes(box, setor) {
     if (!box || setor === 'expedicao') return; // a Expedição não recebe alarmes
     const oQue = setor === 'producao' ? 'a Esmaltação recusar uma gaiola' : 'a Expedição registrar uma falta';
@@ -679,7 +708,10 @@
     if (Notification.permission === 'granted') {
       try {
         await inscreverPush();
-        box.innerHTML = `<div class="alarme-ok"><i></i>Alarmes ligados: este celular toca quando ${oQue}.</div>`;
+        box.innerHTML = `<div class="alarme-ok"><i></i><span>Alarmes ligados: este celular toca quando ${oQue}.</span>
+          <button class="btn btn-pequeno alarme-testar" type="button" data-testar>Testar alarme</button></div>
+          <div class="alarme-teste oculto" data-teste-msg role="status"></div>`;
+        ligarTesteAlarme(box);
       } catch (e) {
         box.innerHTML = `<div class="aviso erro" style="margin-bottom:12px">Não consegui ligar os alarmes: ${G.esc(e.message)}</div>`;
       }
