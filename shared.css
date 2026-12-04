@@ -158,6 +158,8 @@ a.topo-marca:focus-visible { outline: 2px solid var(--marca-forte); outline-offs
 .btn-primario:hover { background: color-mix(in srgb, var(--setor) 88%, #000); }
 .btn-perigo { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
 .btn-perigo:hover { background: #b91c1c; }
+.btn-contorno-perigo { background: var(--card); border-color: #fca5a5; color: var(--vermelho); }
+.btn-contorno-perigo:hover { background: var(--vermelho-claro); }
 .btn-fantasma { border-color: transparent; background: transparent; }
 .btn-pequeno { min-height: 34px; padding: 6px 10px; font-size: .85rem; }
 .btn-grande { min-height: 64px; font-size: 1.15rem; padding: 14px 20px; border-radius: var(--raio); width: 100%; }

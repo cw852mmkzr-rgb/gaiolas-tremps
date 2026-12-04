@@ -231,7 +231,12 @@
     // CELULARES
     // =================================================================
     async function carregarDispositivos() {
-      D.dispositivos = await G.q(G.sb.from('gaiola_dispositivos_publico').select('*').order('criado_em'));
+      const [ds, exc] = await Promise.all([
+        G.q(G.sb.from('gaiola_dispositivos_publico').select('*').order('criado_em')),
+        G.q(G.sb.from('gaiola_dispositivos_excluidos').select('dispositivo_id')),
+      ]);
+      const fora = new Set(exc.map((e) => e.dispositivo_id));
+      D.dispositivos = ds.filter((d) => !fora.has(d.id));   // excluídos somem da lista (o histórico continua)
     }
     async function abaCelulares(sec) {
       await carregarDispositivos();
@@ -271,6 +276,7 @@
             <td class="acoes">
               <button class="btn btn-pequeno" data-quem="${d.id}">Quem usou</button>
               ${d.ativo ? `<button class="btn btn-pequeno btn-perigo" data-bloquear="${d.id}">Bloquear</button>` : `<button class="btn btn-pequeno" data-desbloquear="${d.id}">Desbloquear</button>`}
+              <button class="btn btn-pequeno btn-contorno-perigo" data-excluir="${d.id}" title="Excluir este aparelho">Excluir</button>
             </td>
           </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum celular pareado ainda.</td></tr>';
       };
@@ -290,8 +296,27 @@
       });
 
       sec.addEventListener('click', async (e) => {
-        const bq = e.target.closest('[data-bloquear]'), dq = e.target.closest('[data-desbloquear]'), qu = e.target.closest('[data-quem]');
-        if (bq) {
+        const bq = e.target.closest('[data-bloquear]'), dq = e.target.closest('[data-desbloquear]'), qu = e.target.closest('[data-quem]'), ex = e.target.closest('[data-excluir]');
+        if (ex) {
+          const d = D.dispositivos.find((x) => x.id === ex.dataset.excluir);
+          G.modal({
+            titulo: 'Excluir ' + d.apelido,
+            corpo: `<div class="pilha">
+              <div class="aviso atencao">O aparelho <strong>para de funcionar na hora</strong>, os alarmes dele são desligados e ele sai desta lista.
+                Se ele já registrou alguma etapa, o nome continua no histórico das gaiolas (nada do histórico é apagado).
+                Para usar esse aparelho de novo, é só parear outra vez.</div>
+              <label class="campo"><span>Motivo (opcional)</span><input class="input" data-motivo maxlength="120" placeholder="Ex.: celular de teste, aparelho trocado"></label>
+            </div>`,
+            botoes: [
+              { texto: 'Cancelar' },
+              { texto: 'Excluir', classe: 'btn-perigo', acao: async (m) => {
+                const r = await G.rpc('gaiola_excluir_dispositivo', { p_id: d.id, p_motivo: G.$('[data-motivo]', m.el).value.trim() || null });
+                await carregarDispositivos(); desenhar(); sugerir();
+                G.toast(r && r.apagado ? `"${d.apelido}" foi apagado.` : `"${d.apelido}" foi excluído (o histórico dele continua).`, 'ok', 5000);
+              } },
+            ],
+          });
+        } else if (bq) {
           const d = D.dispositivos.find((x) => x.id === bq.dataset.bloquear);
           G.modal({
             titulo: 'Bloquear ' + d.apelido,
