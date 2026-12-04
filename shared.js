@@ -748,6 +748,49 @@
     q.make();
     return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   };
+  // Motivo da câmera não abrir, em português (o nome técnico vai junto para diagnóstico).
+  G.erroCamera = (e) => {
+    const n = (e && e.name) || 'Erro';
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const msg = {
+      NotAllowedError: ios
+        ? 'A câmera está bloqueada para este site. No iPhone: Ajustes › Safari › Câmera › Permitir (ou toque em "aA" na barra do Safari › Ajustes do Site › Câmera).'
+        : 'A câmera está bloqueada para este site. Toque no cadeado ao lado do endereço › Permissões › Câmera › Permitir, e tente de novo.',
+      SecurityError: 'O navegador não deixou abrir a câmera aqui. Abra o site direto no Chrome (Android) ou no Safari (iPhone).',
+      NotReadableError: 'A câmera está sendo usada por outro app. Feche a câmera/outros apps e tente de novo.',
+      AbortError: 'A câmera está sendo usada por outro app. Feche a câmera/outros apps e tente de novo.',
+      NotFoundError: 'Nenhuma câmera encontrada neste aparelho.',
+      OverconstrainedError: 'Não consegui usar a câmera traseira.',
+    }[n] || 'Não consegui abrir a câmera.';
+    return `${msg} Se não der, use "Tirar foto do QR". (${n})`;
+  };
+
+  // Lê o QR de uma FOTO (input de arquivo com capture). Plano B quando a câmera ao vivo não abre.
+  G.lerQRFoto = async (arquivo) => {
+    const url = URL.createObjectURL(arquivo);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      // Tenta em alguns tamanhos: foto grande demais ou pequena demais atrapalha o leitor.
+      for (const lado of [1200, 800, 1800]) {
+        const esc = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.round(img.naturalWidth * esc); canvas.height = Math.round(img.naturalHeight * esc);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        if ('BarcodeDetector' in window) {
+          try { const c = await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(canvas); if (c[0]) return c[0].rawValue; } catch (_) {}
+        }
+        if (!window.jsQR) await G.carregarScript(G.LIB.jsqr);
+        const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const r = window.jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
+        if (r) return r.data;
+      }
+      return null;
+    } finally { URL.revokeObjectURL(url); }
+  };
+
   // Abre a câmera dentro de `alvo` e chama aoLer(texto) uma vez.
   G.lerQR = async (alvo, aoLer) => {
     let parado = false, stream = null, timer = null;
@@ -756,14 +799,25 @@
       clearTimeout(timer);
       if (stream) stream.getTracks().forEach((t) => t.stop());
     };
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não abre a câmera.');
-    alvo.innerHTML = '<div class="camera"><video playsinline muted></video></div>';
+    if (!window.isSecureContext) throw new Error('A câmera só abre no endereço com https://. Abra https://gaiolas.robotics100.com.br.');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Este navegador não abre a câmera. Se abriu pelo WhatsApp ou outro app, abra no Chrome (Android) ou no Safari (iPhone). Ou use "Tirar foto do QR".');
+    }
+    alvo.innerHTML = '<div class="camera"><video playsinline muted autoplay></video></div>';
     const video = G.$('video', alvo);
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      } catch (e1) {
+        // Permissão negada não adianta repetir; outros erros: tenta qualquer câmera.
+        if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1;
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
     } catch (e) {
-      throw new Error(e && e.name === 'NotAllowedError' ? 'Permita o uso da câmera para ler o QR.' : 'Não consegui abrir a câmera.');
+      alvo.innerHTML = '';
+      throw new Error(G.erroCamera(e));
     }
+    video.muted = true;
     video.srcObject = stream;
     await video.play().catch(() => {});
     let detector = null;

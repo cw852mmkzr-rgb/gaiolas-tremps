@@ -246,6 +246,7 @@
         </div>
       </label>
       <button class="btn btn-bloco" data-qr>Ler QR da etiqueta de reserva</button>
+      ${BOTAO_FOTO_QR}
     </div>`);
     const m = G.modal({ titulo: 'Ler gaiola', corpo, aoFechar: pararTudo });
     // via: 'nfc' | 'qr' | 'digitado' — só NFC e QR provam que a gaiola está na mão
@@ -274,14 +275,45 @@
     };
     G.$('[data-abrir]', corpo).addEventListener('click', tentar);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tentar(); });
-    G.$('[data-qr]', corpo).addEventListener('click', async (ev) => {
-      ev.currentTarget.classList.add('oculto');
+    const btnQR = G.$('[data-qr]', corpo);
+    btnQR.addEventListener('click', async () => {
+      btnQR.classList.add('oculto');
+      m.erro('');
       try {
         cam = await G.lerQR(G.$('[data-camera]', corpo), (txt) => {
           const cod = G.codigoGaiola(txt);
-          if (cod) abrir(cod, 'qr'); else m.erro('Esse QR não é de uma gaiola.');
+          if (cod) abrir(cod, 'qr');
+          else { m.erro('Esse QR não é de uma gaiola.'); btnQR.classList.remove('oculto'); }
         });
-      } catch (e) { m.erro(e.message); }
+      } catch (e) { m.erro(e.message); btnQR.classList.remove('oculto'); }
+    });
+    ligarFotoQR(corpo, m, (txt) => {
+      const cod = G.codigoGaiola(txt);
+      if (!cod) return m.erro('Esse QR não é de uma gaiola.');
+      abrir(cod, 'qr');
+    });
+  }
+
+  // Plano B: foto do QR tirada na hora (abre a câmera do celular, não a galeria).
+  // Serve quando a câmera ao vivo não abre no navegador.
+  const BOTAO_FOTO_QR = `<label class="btn btn-bloco" style="cursor:pointer">Câmera não abriu? Tirar foto do QR
+      <input type="file" accept="image/*" capture="environment" data-foto-qr style="display:none"></label>`;
+  function ligarFotoQR(corpo, m, aoLer) {
+    const input = G.$('[data-foto-qr]', corpo);
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      m.erro('');
+      const rot = input.parentElement.firstChild;
+      const antes = rot.textContent;
+      rot.textContent = 'Lendo a foto… ';
+      try {
+        const txt = await G.lerQRFoto(f);
+        if (!txt) return m.erro('Não achei o QR na foto. Tire de novo, mais perto e com o QR inteiro e reto.');
+        aoLer(txt);
+      } catch (e) { m.erro('Não consegui ler a foto: ' + e.message); }
+      finally { rot.textContent = antes; }
     });
   }
 
@@ -292,26 +324,32 @@
     const corpo = G.el(`<div class="pilha">
       <p class="muted">Aponte para o QR de ativação que aparece em Admin › Celulares.</p>
       <div data-camera></div>
+      ${BOTAO_FOTO_QR}
     </div>`);
     const m = G.modal({ titulo: 'Ler QR de ativação', corpo, aoFechar: () => { fechado = true; cam && cam.parar(); cam = null; } });
+    const codigoAtivacao = (txt) => {
+      let cod = null;
+      try { cod = new URL(txt).searchParams.get('ativar'); } catch (_) {}
+      if (!cod) { const r = /[?&]ativar=([^&#\s]+)/.exec(txt); if (r) cod = decodeURIComponent(r[1]); }
+      if (!cod) m.erro(G.codigoGaiola(txt) ? 'Esse QR é de uma gaiola. Leia o QR de ativação do celular.' : 'Esse QR não é de ativação.');
+      return cod;
+    };
+    const parear = (cod) => {
+      cam && cam.parar(); cam = null;
+      m.fechar();
+      G.vibrar(60);
+      irPara('ativar=' + encodeURIComponent(cod));
+    };
     const iniciar = () => {
       if (fechado) return;
       G.lerQR(G.$('[data-camera]', corpo), (txt) => {   // o leitor para sozinho depois de ler
-        let cod = null;
-        try { cod = new URL(txt).searchParams.get('ativar'); } catch (_) {}
-        if (!cod) { const r = /[?&]ativar=([^&#\s]+)/.exec(txt); if (r) cod = decodeURIComponent(r[1]); }
-        if (!cod) {
-          m.erro(G.codigoGaiola(txt) ? 'Esse QR é de uma gaiola. Leia o QR de ativação do celular.' : 'Esse QR não é de ativação.');
-          G.vibrar([60, 60, 60]);
-          setTimeout(iniciar, 1500);   // volta a ler
-          return;
-        }
-        m.fechar();
-        G.vibrar(60);
-        irPara('ativar=' + encodeURIComponent(cod));
+        const cod = codigoAtivacao(txt);
+        if (!cod) { G.vibrar([60, 60, 60]); setTimeout(iniciar, 1500); return; }   // volta a ler
+        parear(cod);
       }).then((c) => { if (fechado) c.parar(); else cam = c; }, (e) => m.erro(e.message));
     };
     iniciar();
+    ligarFotoQR(corpo, m, (txt) => { const cod = codigoAtivacao(txt); if (cod) parear(cod); });
   }
 
   // Se a gaiola foi lida por NFC, o UID da tag tem que ser o cadastrado.
