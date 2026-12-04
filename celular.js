@@ -37,7 +37,7 @@
     const d = G.dispositivo();
     G.cabecalho(cab, {
       titulo: d ? d.apelido : G.NOME,
-      subtitulo: d ? 'Celular da ' + G.setorNome(d.setor) : (eu ? 'Celular sem pareamento' : ''),
+      subtitulo: d ? 'Celular da ' + G.setorNome(d.setor) : (eu ? 'Início' : ''),
       menu: false,
       eu: G.ehCelular(eu) ? null : eu,   // celular pareado: sem nome de pessoa nem "Trocar usuário"
     });
@@ -158,19 +158,52 @@
     }
   }
 
-  // Celular sem pareamento e sem ninguém logado.
-  function telaSemPareamento() {
-    desenharCab(null);
-    app.innerHTML = `<div class="pagina-estreita pilha">
-      <div class="aviso atencao"><strong>Este celular ainda não está pareado.</strong><br>
-        Celular de setor: leia o QR de ativação que aparece em Admin › Celulares. Depois disso ele não pede usuário nem PIN.</div>
-      <button class="btn btn-primario btn-grande" data-ler-ativacao>Ler QR de ativação</button>
-      <button class="btn btn-grande" data-entrar>Entrar com usuário e PIN</button>
-      <p class="muted pequeno" style="text-align:center">Entrar com usuário e PIN é para PCP, Gerência e Admin.</p>
+  // Sem pareamento e sem ninguém logado: o login normal. Parear um celular de setor fica
+  // só como um link discreto embaixo (no iPhone instalado é o único jeito de parear).
+  function telaSemPareamento() { telaEntrar(); }
+  // Menu inicial (quem entra com usuário e PIN, fora dos celulares de setor)
+  const MENU_GRUPOS = [
+    { nome: 'Acompanhamento', itens: ['gerencia.html', 'telao.html'] },
+    { nome: 'Produção', itens: ['folha.html', 'pcp.html'] },
+    { nome: 'Análise', itens: ['historico.html', 'perdas.html', 'relatorios.html'] },
+    { nome: 'Administração', itens: ['admin.html'] },
+  ];
+  const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const MENU_INFO = {
+    'gerencia.html': { desc: 'Números do dia, funil e gaiolas em cada setor, ao vivo.', ic: svg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>') },
+    'telao.html': { desc: 'Tela cheia para a TV da Expedição.', ic: svg('<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>') },
+    'folha.html': { desc: 'Lotes apontados no dia, fechamento e PDF oficial.', ic: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>') },
+    'pcp.html': { desc: 'Peça no pátio e fila da Esmaltação.', ic: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>') },
+    'historico.html': { desc: 'Tudo de uma gaiola ou lote: etapas, quem fez e quando.', ic: svg('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>') },
+    'perdas.html': { desc: 'Faltas por motivo, peça e cliente, e erros de etiqueta.', ic: svg('<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>') },
+    'relatorios.html': { desc: 'Produção por período, ranking, lead time, PDF e Excel.', ic: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>') },
+    'admin.html': { desc: 'Usuários, celulares, tags, cadastros e alertas.', ic: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>') },
+  };
+
+  function telaMenu(eu) {
+    const minhas = new Set(G.paginasDe(eu).map((p) => p.arq));
+    const nomeDe = (arq) => (G.PAGINAS.find((p) => p.arq === arq) || {}).nome || arq;
+    const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    const saudacao = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    const hojeTxt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+    const grupos = MENU_GRUPOS.map((g) => ({ nome: g.nome, itens: g.itens.filter((a) => minhas.has(a)) })).filter((g) => g.itens.length);
+    app.innerHTML = `<div class="menu-ini">
+      <header class="menu-ini-topo">
+        <p class="menu-ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
+        <h1>${saudacao}, ${G.esc(String(eu.nome || '').split(' ')[0])}</h1>
+        <p class="muted">Escolha uma tela para começar.</p>
+      </header>
+      ${grupos.length ? grupos.map((g) => `<section class="menu-ini-grupo">
+        <h2>${G.esc(g.nome)}</h2>
+        <div class="menu-ini-grade">${g.itens.map((a) => `<a class="menu-card" href="${a}">
+          <span class="menu-card-ic">${(MENU_INFO[a] || {}).ic || ''}</span>
+          <span class="menu-card-txt"><strong>${G.esc(nomeDe(a))}</strong><small>${G.esc((MENU_INFO[a] || {}).desc || '')}</small></span>
+          <span class="menu-card-seta" aria-hidden="true">›</span>
+        </a>`).join('')}</div>
+      </section>`).join('') : '<div class="aviso atencao">Seu usuário ainda não tem telas liberadas. Peça ao administrador.</div>'}
     </div>`;
-    G.$('[data-ler-ativacao]', app).addEventListener('click', lerQRAtivacao);
-    G.$('[data-entrar]', app).addEventListener('click', telaEntrar);
   }
+
   async function telaAtivar(codigo) {
     desenharCab(null);
     const atual = G.dispositivo();
@@ -221,7 +254,10 @@
       titulo: d ? d.apelido : '',
       subtitulo: d ? `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.` : 'Use seu usuário e o PIN de 6 números.',
       aoEntrar: (eu) => { C.eu = eu; C.euCarregado = true; rota(); },
+      rodape: d ? '' : '<button type="button" class="login-parear" data-parear>Celular de setor? Parear com o QR de ativação</button>',
     });
+    const bp = G.$('[data-parear]', app);
+    if (bp) bp.addEventListener('click', lerQRAtivacao);
   }
 
   // =================================================================
@@ -444,19 +480,9 @@
       ? `<div class="card pilha" style="margin-top:16px"><h2>Suas telas</h2><div class="linha">${paginas.map((p) => `<a class="btn" href="${p.arq}">${G.esc(p.nome)}</a>`).join('')}</div></div>`
       : '';
 
-    if (!token) {
-      app.innerHTML = `<div class="pagina-estreita pilha">
-        <div class="aviso atencao"><strong>Este celular não está pareado.</strong><br>
-        As etapas só podem ser feitas num celular pareado do setor. Peça o QR de ativação ao administrador e leia pelo botão abaixo.
-        ${G.temPerfil(eu, 'pcp', 'gerencia') ? '<br>Você pode ler as tags para ver as gaiolas.' : ''}</div>
-        <button class="btn btn-primario btn-grande" data-ler-ativacao>Ler QR de ativação</button>
-        <button class="btn btn-grande" data-ler>Ler gaiola</button>
-        ${linksPaginas}
-      </div>`;
-      G.$('[data-ler-ativacao]', app).addEventListener('click', lerQRAtivacao);
-      G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
-      return;
-    }
+    // Fora dos celulares de setor (PC, celular pessoal): só o menu das telas.
+    // Ler gaiola / parear / etapas ficam só nos celulares pareados.
+    if (!token) return telaMenu(eu);
 
     let ator;
     try {
@@ -478,7 +504,7 @@
     const s = ator.setor;
     const tituloLista = { producao: 'Aguardando liberação do jateamento', esmaltacao: 'Disponíveis para esmaltar', expedicao: 'Em esmaltação e aguardando embalagem' }[s];
     app.innerHTML = `
-      <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)} · ${G.esc(eu.nome)}</div></div>
+      <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
       <div class="pagina-estreita">
         <div data-alarmes-card></div>
         <div data-alertas></div>

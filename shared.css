@@ -383,6 +383,11 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .login-caixa #lg-entrar:hover { background: #00d46f; }
 .login-caixa #lg-entrar svg { width: 18px; height: 18px; }
 .login-dica { margin-top: 14px; font-size: .82rem; color: var(--muted); text-align: center; }
+/* Link discreto para parear um celular de setor (fora disso, o login é só para PCP/Gerência/Admin) */
+.login-parear { display: block; margin: 18px auto 0; padding: 8px 10px; background: none; border: 0; border-top: 1px solid var(--line);
+  width: 100%; font: inherit; font-size: .82rem; font-weight: 600; color: var(--marca-escura); cursor: pointer; text-align: center; }
+.login-parear:hover { text-decoration: underline; }
+.login-parear:focus-visible { outline: 2px solid var(--marca-forte); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .campo-l.erro .caixa-in, .tecla, .pin-barra i { animation: none; transition: none; } }
 
 /* ------------------------------ Celular (index) ------------------------------ */

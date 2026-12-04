@@ -433,7 +433,7 @@
   };
 
   // titulo = onde a pessoa está entrando (ex.: "Admin", "Esmaltação 01"); a marca é sempre G.NOME
-  G.telaLogin = (alvo, { titulo = '', subtitulo = 'Use seu usuário e o PIN de 6 números.', aoEntrar, extra = '' } = {}) => {
+  G.telaLogin = (alvo, { titulo = '', subtitulo = 'Use seu usuário e o PIN de 6 números.', aoEntrar, extra = '', rodape = '' } = {}) => {
     const msg = sessionStorage.getItem('gaiola_msg_login');
     sessionStorage.removeItem('gaiola_msg_login');
     const toque = window.matchMedia('(pointer: coarse)').matches; // celular: teclado grande na tela
@@ -477,6 +477,7 @@
             </div>
             <button class="btn btn-grande" id="lg-entrar">${rotuloBtn}</button>
             <p class="login-dica">Esqueceu o PIN? Peça um novo ao administrador.</p>
+            ${rodape}
           </div>
         </div>
       </div>`;
