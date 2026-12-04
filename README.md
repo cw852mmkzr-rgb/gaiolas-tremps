@@ -50,6 +50,16 @@ Celular perdido: **Bloquear** (para na hora).
 A tag não é regravada: se ela já tiver o link de outra gaiola, o app recusa.
 Tag perdida ou danificada: **Situação**. **Etiqueta** imprime o QR de reserva (60 × 40 mm), para quando a tag falhar.
 
+## No celular do setor
+A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correções, faltas e "a mais" aparecem primeiro, em vermelho, com vibração e som.
+**Ler gaiola** abre a etapa da vez. Se a gaiola estiver em outro setor, o celular só mostra os dados.
+- **Produção:** apontar (tocar em ESMALTAR ou JATEAR registra), liberar depois do jateamento, corrigir uma recusa e corrigir uma quantidade que chegou a mais.
+- **Esmaltação:** iniciar, recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
+- **Expedição:** "Recebi" (opcional) e registrar: confere a etiqueta, embalagens × capacidade, sobra do estoque e sobra que não coube. O resumo mostra antes se vai dar FALTA, A MAIS ou se confere.
+
+Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso só aparece com a resposta do banco.
+Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser registrado com ela.
+
 ## Celular sem NFC / tag falhou
 Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
 

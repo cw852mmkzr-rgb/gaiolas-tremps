@@ -671,6 +671,38 @@
   };
 
   // ------------------------------------------------------------------
+  // Fotos: reduz para ~1600 px em JPEG antes de enviar
+  // ------------------------------------------------------------------
+  G.reduzirImagem = async (arquivo, max = 1600, qualidade = 0.82) => {
+    let img;
+    try {
+      img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+    } catch (_) {
+      img = await new Promise((ok, falha) => {
+        const i = new Image();
+        i.onload = () => ok(i);
+        i.onerror = () => falha(new Error('Não consegui abrir a foto.'));
+        i.src = URL.createObjectURL(arquivo);
+      });
+    }
+    const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
+    const esc = Math.min(1, max / Math.max(w0, h0));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w0 * esc);
+    c.height = Math.round(h0 * esc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(b) : falha(new Error('Não consegui preparar a foto.'))), 'image/jpeg', qualidade));
+  };
+
+  // Nomes digitados neste aparelho (quem fez / pré-inspeção), para sugerir de novo
+  G.nomesRecentes = () => { try { return JSON.parse(localStorage.getItem('gaiola_nomes') || '[]'); } catch (_) { return []; } };
+  G.guardarNomes = (...nomes) => {
+    let l = G.nomesRecentes();
+    nomes.filter(Boolean).forEach((n) => { l = [n].concat(l.filter((x) => x.toLowerCase() !== n.toLowerCase())); });
+    localStorage.setItem('gaiola_nomes', JSON.stringify(l.slice(0, 40)));
+  };
+
+  // ------------------------------------------------------------------
   // PWA
   // ------------------------------------------------------------------
   G.registrarSW = () => {

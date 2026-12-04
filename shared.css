@@ -86,6 +86,14 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
 .topo-usuario { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
 .topo-usuario .nome { font-weight: 600; font-size: .9rem; text-align: right; line-height: 1.2; }
 .topo-usuario .nome small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
+.topo-marca { flex: 1 1 auto; }
+@media (max-width: 480px) {
+  .topo-linha { gap: 8px; padding: 8px 12px; }
+  .topo-marca .logo, .topo-marca .t2, .topo-usuario .nome small { display: none; }
+  .topo-usuario { gap: 8px; }
+  .topo-usuario .nome { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topo-usuario .btn { min-height: 36px; padding: 6px 10px; font-size: .82rem; }
+}
 
 /* ------------------------------ Layout ------------------------------ */
 .pagina { max-width: 1200px; margin: 0 auto; padding: 16px; }

@@ -10,387 +10,85 @@
   <link rel="apple-touch-icon" href="icones/icone-192.png">
   <link rel="stylesheet" href="shared.css">
   <style>
-    .codigo-gaiola { font-size: 2rem; font-weight: 800; letter-spacing: .01em; }
+    .codigo-gaiola { font-size: 2rem; font-weight: 800; letter-spacing: .01em; line-height: 1.1; }
     .cab-gaiola { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .acoes-rodape { display: grid; gap: 10px; margin-top: 16px; }
-    .titulo-secao { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
+    .titulo-secao { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+    .titulo-secao:first-child { margin-top: 0; }
     .alteracao { font-size: .85rem; color: var(--ink-2); }
     .alteracao s { color: var(--muted); }
+
+    /* Pendências */
+    .item-pend {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%;
+      text-align: left; font: inherit; color: inherit; cursor: pointer;
+      background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--cor, var(--setor));
+      border-radius: var(--raio); padding: 12px 14px; box-shadow: var(--sombra);
+      touch-action: manipulation;
+    }
+    .item-pend + .item-pend { margin-top: 8px; }
+    .item-pend:active { transform: scale(.99); }
+    .item-pend.vermelho { --cor: var(--vermelho); background: #fff7f7; border-color: #fecaca; }
+    .ip-cod { font-weight: 800; font-size: 1.05rem; }
+    .ip-sub { color: var(--ink-2); font-size: .92rem; }
+    .ip-alerta { color: #b91c1c; font-weight: 700; font-size: .9rem; margin-top: 2px; }
+    .ip-dir { text-align: right; flex: none; font-size: .8rem; color: var(--muted); display: grid; gap: 4px; justify-items: end; }
+    .lista-vazia { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line-2); border-radius: var(--raio); }
+    .fila-pcp .linha-fila { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .fila-pcp .linha-fila:last-child { border-bottom: 0; }
+    .fila-pcp .ordem { font-weight: 800; color: var(--muted); text-align: center; }
+    .fila-pcp .barra-prog { grid-column: 2 / 4; }
+    .barra-prog { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+    .barra-prog i { display: block; height: 100%; background: var(--esmaltacao); }
+    .barra-prog i.cheia { background: var(--expedicao); }
+
+    /* Formulários das etapas */
+    .input-grande { font-size: 1.35rem; font-weight: 700; min-height: 56px; }
+    .campo-erro > span { color: var(--vermelho); }
+    .campo-erro .input { border-color: var(--vermelho); background: #fff7f7; }
+    .destinos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-esmaltar { background: var(--esmaltacao); border-color: var(--esmaltacao); color: #fff; }
+    .btn-esmaltar:hover { background: #b45309; }
+    .btn-jatear { background: var(--jateamento); border-color: var(--jateamento); color: #fff; }
+    .btn-jatear:hover { background: #4b5563; }
+    .btn-contorno-vermelho { color: var(--vermelho); border-color: #fca5a5; }
+    .stepper { display: flex; gap: 6px; }
+    .stepper .btn { width: 56px; flex: none; font-size: 1.5rem; padding: 0; }
+    .stepper .input { text-align: center; }
+    .resumo-exp { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 1rem; }
+    .resumo-exp b { text-align: right; font-variant-numeric: tabular-nums; }
+    .resumo-exp .linha-total { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 800; }
+    .resultado { padding: 14px; border-radius: 12px; font-weight: 800; font-size: 1.1rem; text-align: center; }
+    .resultado.ok { background: var(--expedicao-claro); color: #166534; }
+    .resultado.falta, .resultado.mais { background: var(--vermelho-claro); color: #991b1b; }
+    .resultado small { display: block; font-weight: 600; font-size: .85rem; margin-top: 2px; }
+    .sim-nao { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sim-nao .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .just-linha { display: grid; grid-template-columns: 1fr 96px 44px; gap: 8px; align-items: start; }
+    .just-linha + .just-linha { margin-top: 10px; }
+    .just-linha .obs { grid-column: 1 / 3; }
+    .contador { display: flex; justify-content: space-between; font-weight: 700; padding: 10px 12px; border-radius: var(--raio-sm); background: #f8fafc; border: 1px solid var(--line); }
+    .contador.completo { background: var(--expedicao-claro); color: #166534; border-color: #bbf7d0; }
+    .contador.passou { background: var(--vermelho-claro); color: #991b1b; border-color: #fecaca; }
+    .foto-prev { width: 100%; max-height: 340px; object-fit: contain; background: #0f172a; border-radius: 12px; display: block; }
+    .campos-recusa .check { width: 100%; justify-content: space-between; border-radius: var(--raio-sm); }
+    .campos-recusa .check span { color: var(--muted); font-weight: 400; }
+    details.mais-dados > summary { cursor: pointer; font-weight: 700; color: var(--ink-2); padding: 4px 0; list-style: none; }
+    details.mais-dados > summary::-webkit-details-marker { display: none; }
+    details.mais-dados > summary::after { content: " ▾"; color: var(--muted); }
+    details.mais-dados[open] > summary::after { content: " ▴"; }
+    details.mais-dados[open] > summary { margin-bottom: 10px; }
   </style>
 </head>
 <body>
   <div id="cab"></div>
   <main id="app"><div class="tela-centro"><span class="carregando"></span></div></main>
+  <datalist id="dl-cli"></datalist>
+  <datalist id="dl-pec"></datalist>
+  <datalist id="dl-nomes"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="shared.js"></script>
-  <script>
-  (function () {
-    'use strict';
-    const app = G.$('#app'), cab = G.$('#cab');
-    let vigiando = false;
-
-    // ---------------------------------------------------------------
-    // Roteamento: ?ativar=  →  pareamento;  ?g=  →  gaiola;  senão início
-    // ---------------------------------------------------------------
-    const params = () => new URLSearchParams(location.search);
-
-    function aplicarSetor() {
-      const d = G.dispositivo();
-      if (d && d.setor) document.body.dataset.setor = d.setor; else delete document.body.dataset.setor;
-      const cor = d && G.SETORES[d.setor] ? G.SETORES[d.setor].cor : '#334155';
-      G.$('meta[name="theme-color"]').setAttribute('content', cor);
-    }
-
-    function desenharCab(eu) {
-      const d = G.dispositivo();
-      G.cabecalho(cab, {
-        titulo: d ? d.apelido : 'Gaiolas Tremps',
-        subtitulo: d ? 'Celular da ' + G.setorNome(d.setor) : (eu ? 'Celular sem pareamento' : ''),
-        menu: false,
-        eu,
-      });
-    }
-
-    function carregando(msg = '') {
-      app.innerHTML = `<div class="tela-centro"><span class="carregando"></span>${msg ? `<p class="muted">${G.esc(msg)}</p>` : ''}</div>`;
-    }
-
-    function telaMensagem({ icone = '!', tipo = 'erro', titulo, texto = '', botoes = [] }) {
-      app.innerHTML = `<div class="tela-centro">
-        <div class="icone-grande ${tipo}">${icone}</div>
-        <h1>${G.esc(titulo)}</h1>
-        ${texto ? `<p class="muted" style="max-width:420px">${G.esc(texto)}</p>` : ''}
-        <div class="acoes-rodape" style="width:100%;max-width:360px"></div>
-      </div>`;
-      const box = G.$('.acoes-rodape', app);
-      botoes.forEach((b) => {
-        const btn = G.el(`<button class="btn btn-grande ${b.classe || ''}"></button>`);
-        btn.textContent = b.texto;
-        btn.addEventListener('click', b.acao);
-        box.appendChild(btn);
-      });
-    }
-
-    function irPara(busca) {
-      history.pushState(null, '', busca ? '?' + busca : location.pathname);
-      rota();
-    }
-    window.addEventListener('popstate', () => rota());
-
-    async function rota() {
-      G.$$('.modal-fundo').forEach((m) => m.remove());
-      document.body.style.overflow = '';
-      aplicarSetor();
-      const p = params();
-      if (p.get('ativar')) return telaAtivar(p.get('ativar'));
-
-      carregando();
-      let eu = null;
-      try {
-        eu = await G.carregarEu();
-      } catch (e) {
-        desenharCab(null);
-        return telaMensagem({ titulo: 'Sem conexão', texto: e.message, botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }] });
-      }
-      if (eu && !vigiando) {
-        vigiando = true;
-        if (await G.vigiarInatividade(G.token() ? G.HORAS_INATIVO_PAREADO : G.HORAS_INATIVO_PESSOAL)) return;
-      }
-      desenharCab(eu);
-
-      if (p.has('g')) return telaGaiola(p.get('g'), eu);
-      if (!eu) return telaEntrar();
-      return telaInicio(eu);
-    }
-
-    // ---------------------------------------------------------------
-    // Pareamento pelo QR de ativação
-    // ---------------------------------------------------------------
-    async function telaAtivar(codigo) {
-      desenharCab(null);
-      const atual = G.dispositivo();
-      const limparUrl = () => history.replaceState(null, '', location.pathname);
-      if (atual && G.token()) {
-        telaMensagem({
-          icone: '?', tipo: 'info',
-          titulo: 'Este celular já está pareado',
-          texto: `Hoje ele é "${atual.apelido}" (${G.setorNome(atual.setor)}). Parear de novo troca o setor deste celular.`,
-          botoes: [
-            { texto: 'Parear de novo', classe: 'btn-primario', acao: () => ativar(codigo) },
-            { texto: 'Manter como está', acao: () => { limparUrl(); rota(); } },
-          ],
-        });
-        return;
-      }
-      ativar(codigo);
-
-      async function ativar(cod) {
-        carregando('Pareando o celular…');
-        try {
-          const r = await G.rpc('gaiola_ativar_dispositivo', { p_codigo: cod });
-          G.salvarPareamento(r);
-          limparUrl();
-          aplicarSetor();
-          desenharCab(null);
-          G.vibrar(120);
-          telaMensagem({
-            icone: '✓', tipo: 'ok',
-            titulo: `Celular pareado: ${r.apelido}`,
-            texto: `Este celular agora é da ${G.setorNome(r.setor)}. Quem entrar nele só faz as etapas da ${G.setorNome(r.setor)}.`,
-            botoes: [{ texto: 'Continuar', classe: 'btn-primario', acao: rota }],
-          });
-        } catch (e) {
-          limparUrl();
-          telaMensagem({
-            titulo: 'Não foi possível parear',
-            texto: e.message,
-            botoes: [{ texto: 'Continuar', acao: rota }],
-          });
-        }
-      }
-    }
-
-    // ---------------------------------------------------------------
-    // Login
-    // ---------------------------------------------------------------
-    function telaEntrar() {
-      const d = G.dispositivo();
-      G.telaLogin(app, {
-        titulo: d ? d.apelido : 'Gaiolas Tremps',
-        subtitulo: d ? `Celular da ${G.setorNome(d.setor)} — entre com seu usuário e PIN` : 'Entre com seu usuário e PIN',
-        aoEntrar: () => rota(),
-      });
-    }
-
-    // ---------------------------------------------------------------
-    // Início (sem ?g=)
-    // ---------------------------------------------------------------
-    async function telaInicio(eu) {
-      const token = G.token();
-      const paginas = G.paginasDe(eu);
-      const linksPaginas = paginas.length
-        ? `<div class="card pilha"><h2>Suas telas</h2><div class="linha">${paginas.map((p) => `<a class="btn" href="${p.arq}">${G.esc(p.nome)}</a>`).join('')}</div></div>`
-        : '';
-
-      if (!token) {
-        app.innerHTML = `<div class="pagina-estreita pilha">
-          <div class="aviso atencao"><strong>Este celular não está pareado.</strong><br>
-          As etapas só podem ser feitas num celular pareado do setor. Peça o QR de ativação ao administrador.
-          ${G.temPerfil(eu, 'pcp', 'gerencia') ? '<br>Você pode ler as tags para ver as gaiolas.' : ''}</div>
-          <button class="btn btn-primario btn-grande" data-ler>Ler gaiola</button>
-          ${linksPaginas}
-        </div>`;
-        G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
-        return;
-      }
-
-      carregando();
-      let ator;
-      try {
-        ator = await G.rpc('gaiola_meu_setor', { p_token: token });
-      } catch (e) {
-        if (/não está pareado/i.test(e.message)) { G.esquecerPareamento(); aplicarSetor(); desenharCab(eu); }
-        return telaMensagem({
-          titulo: /bloqueado/i.test(e.message) ? 'Celular bloqueado' : 'Sem acesso neste celular',
-          texto: e.message,
-          botoes: [
-            { texto: 'Trocar usuário', classe: 'btn-primario', acao: () => G.sair() },
-            ...(paginas.length ? [{ texto: 'Abrir ' + paginas[0].nome, acao: () => (location.href = paginas[0].arq) }] : []),
-          ],
-        });
-      }
-      G.salvarPareamento({ token, setor: ator.setor, apelido: ator.apelido });
-      aplicarSetor();
-      desenharCab(eu);
-      app.innerHTML = `
-        <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(ator.setor).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)} · ${G.esc(eu.nome)}</div></div>
-        <div class="pagina-estreita pilha">
-          <button class="btn btn-primario btn-grande" data-ler style="min-height:88px;font-size:1.35rem">Ler gaiola</button>
-          <div class="aviso info">Pendências do setor e telas das etapas: em construção (fase 2). Por enquanto, leia uma gaiola para ver os dados dela.</div>
-          ${linksPaginas}
-        </div>`;
-      G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
-    }
-
-    // ---------------------------------------------------------------
-    // Ler gaiola: NFC, digitar código ou QR da etiqueta de reserva
-    // ---------------------------------------------------------------
-    function abrirLeitor() {
-      let nfc = null, cam = null;
-      const pararTudo = () => { nfc && nfc.parar(); cam && cam.parar(); nfc = cam = null; };
-      const corpo = G.el(`<div class="pilha">
-        ${G.nfcSuportado()
-          ? `<div class="leitor-nfc"><div class="onda">NFC</div><strong>Encoste o celular na tag da gaiola</strong><span class="muted pequeno" data-nfc-status>Aguardando a tag…</span></div>`
-          : `<div class="aviso atencao">Este navegador não lê NFC (só o Chrome no Android). Digite o código ou leia o QR.</div>`}
-        <div data-camera></div>
-        <label class="campo"><span>Ou digite o número da gaiola</span>
-          <div class="linha" style="flex-wrap:nowrap">
-            <input class="input" data-cod inputmode="numeric" placeholder="Ex.: 12 ou ART-0012" autocomplete="off">
-            <button class="btn btn-primario" data-abrir>Abrir</button>
-          </div>
-        </label>
-        <button class="btn btn-bloco" data-qr>Ler QR da etiqueta de reserva</button>
-      </div>`);
-      const m = G.modal({ titulo: 'Ler gaiola', corpo, aoFechar: pararTudo });
-      const abrir = (cod) => { pararTudo(); m.fechar(); G.vibrar(60); irPara('g=' + encodeURIComponent(cod)); };
-
-      if (G.nfcSuportado()) {
-        const st = G.$('[data-nfc-status]', corpo);
-        nfc = G.lerNFC({
-          aoLer: ({ codigo }) => {
-            if (codigo) abrir(codigo);
-            else { st.textContent = 'Esta tag não tem código de gaiola.'; G.vibrar([60, 60, 60]); }
-          },
-          aoErro: (e) => { st.textContent = e.message; },
-        });
-      }
-      const input = G.$('[data-cod]', corpo);
-      const tentar = () => {
-        const cod = G.codigoGaiola(input.value);
-        if (!cod) return m.erro('Código inválido. Digite o número da gaiola (ex.: 12).');
-        abrir(cod);
-      };
-      G.$('[data-abrir]', corpo).addEventListener('click', tentar);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tentar(); });
-      G.$('[data-qr]', corpo).addEventListener('click', async (ev) => {
-        ev.currentTarget.classList.add('oculto');
-        try {
-          cam = await G.lerQR(G.$('[data-camera]', corpo), (txt) => {
-            const cod = G.codigoGaiola(txt);
-            if (cod) abrir(cod); else m.erro('Esse QR não é de uma gaiola.');
-          });
-        } catch (e) { m.erro(e.message); }
-      });
-    }
-
-    // ---------------------------------------------------------------
-    // Visualização da gaiola (sem botões de ação)
-    // ---------------------------------------------------------------
-    function passos(c) {
-      if (!c) return '';
-      const externa = c.origem === 'externa';
-      const lista = externa ? ['esmaltacao', 'expedicao', 'fim'] : ['producao'].concat(c.destino === 'jatear' ? ['jateamento'] : [], ['esmaltacao', 'expedicao', 'fim']);
-      const nomes = { producao: 'Produção', jateamento: 'Jateamento', esmaltacao: 'Esmaltação', expedicao: 'Expedição', fim: 'Fim' };
-      const cores = { producao: 'var(--producao)', jateamento: 'var(--jateamento)', esmaltacao: 'var(--esmaltacao)', expedicao: 'var(--expedicao)', fim: 'var(--expedicao)' };
-      const atualPor = {
-        aguardando_jateamento: 'jateamento', correcao_producao: 'producao', disponivel_esmaltacao: 'esmaltacao',
-        em_esmaltacao: 'esmaltacao', aguardando_embalagem: 'expedicao', correcao_quantidade: 'fim', pendente_justificativa: 'fim',
-      };
-      const vermelho = ['correcao_producao', 'correcao_quantidade', 'pendente_justificativa'].includes(c.status);
-      let idx = c.status === 'encerrada' ? lista.length : lista.indexOf(atualPor[c.status]);
-      if (c.status === 'cancelada') idx = -1;
-      return `<div class="progresso">${lista.map((s, i) => {
-        const cls = i < idx ? 'feito' : i === idx ? 'atual' : '';
-        const cor = vermelho && i === idx ? 'var(--vermelho)' : cores[s];
-        return `<div class="passo ${cls}" style="--cor:${cor}"><i></i>${nomes[s]}</div>`;
-      }).join('')}</div>`;
-    }
-
-    function ultimoMovimento(c) {
-      const ev = (c.eventos || []).map((e) => e.em);
-      return ev.length ? ev[ev.length - 1] : c.aberto_em;
-    }
-
-    function linhaTempo(c) {
-      const ev = (c.eventos || []).slice().reverse();
-      if (!ev.length) return '<p class="muted">Sem registros.</p>';
-      const corSetor = (s) => (G.SETORES[s] ? G.SETORES[s].cor : '#334155');
-      return `<ol class="linha-tempo">${ev.map((e) => {
-        const alt = (e.alteracoes || []).map((a) => `<div class="alteracao">${G.esc(G.CAMPOS[a.campo] || a.campo)}:<s>${G.esc(a.de)}</s> → <strong>${G.esc(a.para)}</strong></div>`).join('');
-        return `<li style="--cor:${['recusar', 'cancelar'].includes(e.acao) ? 'var(--vermelho)' : corSetor(e.setor)}">
-          <div><strong>${G.esc(G.ACOES[e.acao] || e.acao)}</strong></div>
-          <div class="quando">${G.fmtDataHora(e.em)} · ${G.esc(G.setorNome(e.setor))}${e.responsavel ? ' · ' + G.esc(e.responsavel) : ''}</div>
-          ${e.motivo ? `<div class="pequeno">Motivo: ${G.esc(e.motivo)}</div>` : ''}
-          ${alt}
-        </li>`;
-      }).join('')}</ol>`;
-    }
-
-    function dadosCiclo(c) {
-      const linhas = [
-        ['Lote', c.codigo + (c.origem === 'externa' ? ' (externa)' : '')],
-        ['Cliente', c.cliente],
-        ['Cód. / Peça', c.codigo_peca],
-        ['Quantidade', G.fmtNum(c.quantidade) + (c.quantidade !== c.quantidade_original ? ` (era ${G.fmtNum(c.quantidade_original)})` : '')],
-      ];
-      if (c.origem === 'interna') {
-        linhas.push(['Destino', c.destino === 'jatear' ? 'Jatear' : 'Esmaltar']);
-        linhas.push(['Quem fez', c.quem_fez]);
-        linhas.push(['Pré-inspeção', c.pre_inspecao_por]);
-        linhas.push(['Apontado por', `${c.producao_por || '—'} · ${G.fmtDataHora(c.producao_em)}`]);
-      }
-      if (c.esmaltacao_em) linhas.push([c.origem === 'externa' ? 'Registrado por' : 'Esmaltação', `${c.esmaltacao_por} · ${G.fmtDataHora(c.esmaltacao_em)}`]);
-      if (c.expedicao_em) {
-        linhas.push(['Expedição', `${c.expedicao_por} · ${G.fmtDataHora(c.expedicao_em)}`]);
-        linhas.push(['Chegou', G.fmtNum(c.recebido)]);
-        if (c.falta) linhas.push(['Falta', `${G.fmtNum(c.falta)} (justificado ${G.fmtNum(c.falta_justificada)})`]);
-        if (c.excesso) linhas.push(['A mais', G.fmtNum(c.excesso)]);
-      }
-      return `<dl class="dados">${linhas.map(([k, v]) => `<dt>${G.esc(k)}</dt><dd>${G.esc(v ?? '—')}</dd>`).join('')}</dl>`;
-    }
-
-    async function telaGaiola(bruto, eu) {
-      const cod = G.codigoGaiola(bruto);
-      if (!cod) {
-        return telaMensagem({ titulo: 'Código inválido', texto: `"${bruto}" não é um código de gaiola.`, botoes: [{ texto: 'Ler outra gaiola', classe: 'btn-primario', acao: abrirLeitor }, { texto: 'Início', acao: () => irPara('') }] });
-      }
-      carregando();
-      let v, ler = null, erroLer = null;
-      try {
-        v = await G.rpc('gaiola_ver', { p_gaiola: cod });
-      } catch (e) {
-        return telaMensagem({ titulo: cod, texto: e.message, botoes: [{ texto: 'Ler outra gaiola', classe: 'btn-primario', acao: abrirLeitor }, { texto: 'Início', acao: () => irPara('') }] });
-      }
-      if (eu && G.token()) {
-        try { ler = await G.rpc('gaiola_ler', { p_token: G.token(), p_gaiola: cod }); } catch (e) { erroLer = e.message; }
-      }
-      const c = v.ciclo;
-      const st = G.statusInfo(v.status);
-      let aviso = '';
-      if (!eu) {
-        aviso = `<button class="btn btn-primario btn-grande" data-entrar>Entrar para agir</button>`;
-      } else if (erroLer) {
-        aviso = `<div class="aviso erro">${G.esc(erroLer)}</div>`;
-      } else if (ler && !ler.pode_agir) {
-        aviso = `<div class="aviso atencao"><strong>Este celular é da ${G.esc(G.setorNome(ler.meu_setor).toUpperCase())}</strong> — a gaiola está na ${G.esc(G.setorNome(ler.setor_da_vez || '').toUpperCase() || 'etapa final')}.</div>`;
-      } else if (ler && ler.pode_agir) {
-        aviso = `<div class="aviso info">É a vez deste celular. As telas de ação chegam na fase 2.</div>`;
-      }
-
-      app.innerHTML = `<div class="pagina-estreita pilha">
-        <div class="card pilha">
-          <div class="cab-gaiola">
-            <div>
-              <div class="codigo-gaiola">${G.esc(v.gaiola || cod)}</div>
-              ${c ? `<div class="muted">Lote ${G.esc(c.codigo)}</div>` : ''}
-            </div>
-            <div style="text-align:right">
-              ${G.seloStatus(v.status)}
-              ${c ? `<div class="muted pequeno" style="margin-top:6px">${G.haQuanto(ultimoMovimento(c))}</div>` : ''}
-            </div>
-          </div>
-          ${c ? passos(c) : `<p class="muted">${v.situacao && v.situacao !== 'ativa'
-              ? `Tag marcada como <strong>${G.esc(v.situacao.toUpperCase())}</strong>.`
-              : 'Gaiola vazia: a tag está disponível para um novo apontamento da Produção.'}</p>`}
-        </div>
-        ${aviso}
-        ${c ? `<div class="card"><div class="titulo-secao">Dados</div>${dadosCiclo(c)}</div>
-               <div class="card"><div class="titulo-secao">Linha do tempo</div>${linhaTempo(c)}</div>` : ''}
-        <div class="acoes-rodape">
-          <button class="btn btn-grande" data-ler>Ler outra gaiola</button>
-          ${eu ? '<button class="btn btn-fantasma" data-inicio>Início</button>' : ''}
-        </div>
-      </div>`;
-      const be = G.$('[data-entrar]', app);
-      if (be) be.addEventListener('click', () => { desenharCab(null); telaEntrar(); });
-      G.$('[data-ler]', app).addEventListener('click', abrirLeitor);
-      const bi = G.$('[data-inicio]', app);
-      if (bi) bi.addEventListener('click', () => irPara(''));
-    }
-
-    rota();
-  })();
-  </script>
+  <script src="celular.js"></script>
 </body>
 </html>
