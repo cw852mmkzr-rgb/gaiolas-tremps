@@ -1,0 +1,61 @@
+# Gaiolas Tremps — rastreio por NFC
+
+App web (HTML + JS puro, PWA) que acompanha cada gaiola da Produção até a Expedição.
+Banco: Supabase **gaiolas-nfc** (`sql/gaiolas_nfc.sql`). Hospedagem: Netlify, deploy automático no push da `main`.
+
+> Repositório **público**: nunca coloque chaves secretas (service_role, Gemini) em nenhum arquivo.
+> No site só vai a chave pública (`sb_publishable_…`).
+
+## Endereço
+`https://gaiolas.robotics100.com.br` (constante `SITE_URL` em `shared.js`).
+Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mude depois de gravar as tags.
+
+| Página | Para quem | O que faz |
+|---|---|---|
+| `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=ART-0001`) |
+| `/admin.html` | Admin | Usuários, celulares, tags e cadastros |
+| `/gerencia.html`, `/telao.html` | Gerência | Painel e telão *(fase 4)* |
+| `/folha.html`, `/pcp.html` | PCP | Folha do dia e programação *(fase 3)* |
+| `/historico.html`, `/perdas.html`, `/relatorios.html` | PCP e Gerência | *(fase 5)* |
+
+## Primeiro acesso
+O primeiro admin já existe (usuário `eduardo`). Se precisar criar outro do zero:
+1. Supabase → Authentication → Add user: e-mail `USUARIO@gaiolas.local`, senha = PIN de 6 números, marque *Auto Confirm*.
+2. SQL Editor: `select public.gaiola_promover_admin('USUARIO@gaiolas.local', 'Nome');`
+
+Entre em `/admin.html` com o **usuário** (sem o `@gaiolas.local`) e o **PIN**.
+
+## Criar usuário
+Admin → **Usuários** → **+ Novo usuário**: login, nome, PIN (o botão *Gerar* sugere um) e perfis.
+- Operador: o perfil do setor (`Produção`, `Esmaltação`, `Expedição`), pode ter mais de um.
+- `PCP` e `Gerência`: entram de qualquer aparelho, sem pareamento.
+- `Admin`: faz tudo.
+
+O PIN aparece uma vez, para entregar à pessoa. Para trocar o PIN ou bloquear: **Editar**.
+Usuário bloqueado não entra mais. Nada é apagado.
+
+## Parear um celular
+1. Admin → **Celulares** → escolha o setor, dê um nome (ex.: *Esmaltação 01*) → **Gerar QR de ativação**.
+2. No celular do setor, aponte a câmera para o QR e abra o link **no Chrome** (o NFC só funciona no Chrome do Android).
+3. O celular mostra *"Celular pareado: Esmaltação 01"*. O QR vale 30 min e só pode ser usado uma vez.
+
+Nesse celular, só quem tem o perfil do setor consegue fazer as etapas (admin sempre pode).
+Celular perdido: **Bloquear** (para na hora).
+
+## Gravar uma tag (NTAG215)
+1. Admin → **Tags** → **+ Cadastrar gaiolas** (piloto: 20 → ART-0001 a ART-0020).
+2. No **celular Android (Chrome)**, entre no admin → **Tags** → **Gravar tags em sequência**.
+3. Encoste a tag e segure parada: o app grava o link `…/?g=ART-0001` e vincula o UID da tag à gaiola. Toque em **Próxima**.
+
+A tag não é regravada: se ela já tiver o link de outra gaiola, o app recusa.
+Tag perdida ou danificada: **Situação**. **Etiqueta** imprime o QR de reserva (60 × 40 mm), para quando a tag falhar.
+
+## Celular sem NFC / tag falhou
+Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
+
+## Estrutura
+```
+index.html  admin.html  shared.js  shared.css  manifest.json  sw.js  icones/
+sql/gaiolas_nfc.sql                    schema (já aplicado; não alterar)
+supabase/functions/gaiola-usuarios/    Edge Function de usuários (já publicada)
+```

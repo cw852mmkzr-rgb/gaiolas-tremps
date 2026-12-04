@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#334155">
+  <title>Admin · Gaiolas Tremps</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .resumo { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .resumo .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 8px 14px; min-width: 110px; }
+    .resumo .item b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+    .resumo .item span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+    .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .barra .input { max-width: 280px; min-height: 40px; }
+    .barra .espaco { flex: 1; }
+    .setores-escolha { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .setores-escolha label { border: 2px solid var(--line-2); border-radius: var(--raio); padding: 14px 8px; text-align: center; font-weight: 700; cursor: pointer; user-select: none; }
+    .setores-escolha input { position: absolute; opacity: 0; pointer-events: none; }
+    .setores-escolha label:has(input:checked) { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c); }
+    .credenciais { font-size: 1.1rem; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; padding: 14px; background: #f8fafc; border-radius: var(--raio-sm); border: 1px solid var(--line); }
+    .credenciais b { font-family: ui-monospace, Consolas, monospace; font-size: 1.3rem; letter-spacing: .05em; }
+    .tabela td .sub { display: block; font-size: .8rem; color: var(--muted); }
+    .tabela input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--admin); }
+    .gravar-alvo { font-size: 2.2rem; font-weight: 800; text-align: center; }
+    .progresso-barra { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+    .progresso-barra i { display: block; height: 100%; width: 0; background: var(--expedicao); transition: width .2s; }
+    .lista-erros { max-height: 180px; overflow: auto; font-size: .85rem; margin: 0; padding-left: 18px; }
+  </style>
+</head>
+<body>
+  <div id="cab"></div>
+  <main id="app" class="pagina"><div class="tela-centro"><span class="carregando"></span></div></main>
+  <datalist id="dl-clientes"></datalist>
+  <datalist id="dl-pecas"></datalist>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="shared.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const app = G.$('#app');
+    const eu = await G.abrirPagina({ arq: 'admin.html', titulo: 'Admin · Gaiolas', cabecalho: G.$('#cab'), conteudo: app });
+    if (!eu) return;
+
+    const D = { usuarios: [], dispositivos: [], gaiolas: [], ciclos: {}, clientes: [], pecas: [], embalagens: [], motivos: [] };
+    const SELO_PERFIL = { producao: 'producao', esmaltacao: 'esmaltacao', expedicao: 'expedicao', pcp: 'jateamento', gerencia: 'cinza', admin: '' };
+    const seloPerfil = (p) => `<span class="selo sem-ponto ${SELO_PERFIL[p] || ''}">${G.esc(G.PERFIS[p] || p)}</span>`;
+    const seloSetor = (s) => `<span class="selo ${s}">${G.esc(G.setorNome(s))}</span>`;
+    const ABAS = [
+      { id: 'usuarios', nome: 'Usuários' },
+      { id: 'celulares', nome: 'Celulares' },
+      { id: 'tags', nome: 'Tags' },
+      { id: 'cadastros', nome: 'Cadastros' },
+    ];
+
+    app.innerHTML = `
+      <nav class="abas" role="tablist">${ABAS.map((a) => `<button class="aba" role="tab" data-aba="${a.id}">${a.nome}</button>`).join('')}</nav>
+      ${ABAS.map((a) => `<section data-secao="${a.id}" class="oculto"></section>`).join('')}`;
+
+    const carregadas = {};
+    async function mostrarAba(id) {
+      if (!ABAS.find((a) => a.id === id)) id = 'usuarios';
+      G.$$('.aba', app).forEach((b) => b.classList.toggle('ativa', b.dataset.aba === id));
+      G.$$('[data-secao]', app).forEach((s) => s.classList.toggle('oculto', s.dataset.secao !== id));
+      if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+      if (!carregadas[id]) {
+        carregadas[id] = true;
+        const sec = G.$(`[data-secao="${id}"]`, app);
+        sec.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
+        try { await ({ usuarios: abaUsuarios, celulares: abaCelulares, tags: abaTags, cadastros: abaCadastros })[id](sec); }
+        catch (e) { carregadas[id] = false; sec.innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`; }
+      }
+    }
+    G.$$('.aba', app).forEach((b) => b.addEventListener('click', () => mostrarAba(b.dataset.aba)));
+    window.addEventListener('hashchange', () => mostrarAba(location.hash.slice(1)));
+
+    // =================================================================
+    // USUÁRIOS
+    // =================================================================
+    async function carregarUsuarios() {
+      D.usuarios = await G.q(G.sb.from('gaiola_usuarios').select('*').order('nome'));
+    }
+    async function abaUsuarios(sec) {
+      await carregarUsuarios();
+      sec.innerHTML = `
+        <div class="barra">
+          <input class="input" type="search" placeholder="Buscar nome ou usuário" data-busca>
+          <span class="espaco"></span>
+          <button class="btn btn-primario" data-novo>+ Novo usuário</button>
+        </div>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Nome</th><th>Usuário</th><th>Perfis</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="muted pequeno" style="margin-top:10px">Operador tem o perfil do setor dele (pode ter mais de um). PCP e Gerência entram sem celular pareado. Admin faz tudo.</p>`;
+      const busca = G.$('[data-busca]', sec);
+      const desenhar = () => {
+        const t = busca.value.trim().toLowerCase();
+        const lista = D.usuarios.filter((u) => !t || u.nome.toLowerCase().includes(t) || u.usuario.includes(t));
+        G.$('tbody', sec).innerHTML = lista.length ? lista.map((u) => `
+          <tr class="${u.ativo ? '' : 'inativo'}">
+            <td><strong>${G.esc(u.nome)}</strong>${u.id === eu.id ? ' <span class="muted pequeno">(você)</span>' : ''}</td>
+            <td class="mono">${G.esc(u.usuario)}</td>
+            <td><div class="linha" style="gap:4px">${u.perfis.map(seloPerfil).join('')}</div></td>
+            <td>${u.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo vermelho">Bloqueado</span>'}</td>
+            <td>${u.ultimo_acesso ? `${G.haQuanto(u.ultimo_acesso)}<span class="sub">${G.fmtDataHora(u.ultimo_acesso)}</span>` : '<span class="muted">nunca</span>'}</td>
+            <td class="acoes"><button class="btn btn-pequeno" data-editar="${u.id}">Editar</button></td>
+          </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum usuário.</td></tr>';
+      };
+      busca.addEventListener('input', desenhar);
+      G.$('[data-novo]', sec).addEventListener('click', () => formUsuario(null, desenhar));
+      sec.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-editar]');
+        if (b) formUsuario(D.usuarios.find((u) => u.id === b.dataset.editar), desenhar);
+      });
+      desenhar();
+    }
+
+    const pinAleatorio = () => {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return String(a[0] % 1000000).padStart(6, '0');
+    };
+
+    function formUsuario(u, redesenhar) {
+      const novo = !u;
+      const corpo = G.el(`<div>
+        <div class="grade-2">
+          <label class="campo"><span>Usuário (login)</span>
+            <input class="input mono" data-f="usuario" autocapitalize="none" autocomplete="off" spellcheck="false" ${novo ? '' : 'disabled'} value="${G.esc(u ? u.usuario : '')}">
+          </label>
+          <label class="campo" style="margin-top:0"><span>Nome</span>
+            <input class="input" data-f="nome" maxlength="60" value="${G.esc(u ? u.nome : '')}">
+          </label>
+        </div>
+        ${novo ? '<p class="muted pequeno" style="margin-top:4px">Usuário: 3 a 30 letras minúsculas, números, ponto, traço ou _ (sem espaço).</p>' : ''}
+        <label class="campo" style="margin-top:12px"><span>${novo ? 'PIN (6 números)' : 'Novo PIN (deixe vazio para manter o atual)'}</span>
+          <div class="linha" style="flex-wrap:nowrap">
+            <input class="input mono" data-f="pin" inputmode="numeric" maxlength="6" autocomplete="off" value="${novo ? pinAleatorio() : ''}">
+            <button type="button" class="btn" data-gerar>Gerar</button>
+          </div>
+        </label>
+        <div class="campo"><span>Perfis</span>
+          <div class="checks">${Object.keys(G.PERFIS).map((p) => `<label class="check"><input type="checkbox" value="${p}" ${u && u.perfis.includes(p) ? 'checked' : ''}> ${G.PERFIS[p]}</label>`).join('')}</div>
+        </div>
+        ${novo ? '' : `<div class="campo"><span>Situação</span>
+          <div class="checks">
+            <label class="check"><input type="radio" name="ativo" value="1" ${u.ativo ? 'checked' : ''}> Ativo</label>
+            <label class="check"><input type="radio" name="ativo" value="0" ${u.ativo ? '' : 'checked'}> Bloqueado</label>
+          </div>
+          <small>Bloquear impede o login na hora. Nada é apagado.</small>
+        </div>`}
+      </div>`);
+      G.$('[data-gerar]', corpo).addEventListener('click', () => { G.$('[data-f="pin"]', corpo).value = pinAleatorio(); });
+      const val = (k) => G.$(`[data-f="${k}"]`, corpo).value.trim();
+      G.modal({
+        titulo: novo ? 'Novo usuário' : 'Editar ' + u.nome,
+        corpo,
+        botoes: [
+          { texto: 'Cancelar' },
+          {
+            texto: novo ? 'Criar usuário' : 'Salvar',
+            classe: 'btn-primario',
+            acao: async () => {
+              const perfis = G.$$('.checks input[type=checkbox]:checked', corpo).map((c) => c.value);
+              const nome = val('nome'), pin = val('pin');
+              if (!nome) throw new Error('Informe o nome.');
+              if (!perfis.length) throw new Error('Escolha pelo menos um perfil.');
+              if ((novo || pin) && !/^\d{6}$/.test(pin)) throw new Error('O PIN precisa ter exatamente 6 números.');
+              if (novo) {
+                const usuario = val('usuario').toLowerCase();
+                if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error('Usuário: de 3 a 30 letras minúsculas, números, ponto, traço ou _.');
+                await G.funcao('gaiola-usuarios', { acao: 'criar', usuario, nome, pin, perfis });
+                await carregarUsuarios();
+                redesenhar();
+                G.modal({
+                  titulo: 'Usuário criado',
+                  corpo: `<p style="margin-bottom:12px">Entregue para <strong>${G.esc(nome)}</strong>:</p>
+                    <div class="credenciais"><span>Usuário</span><b>${G.esc(usuario)}</b><span>PIN</span><b>${G.esc(pin)}</b></div>
+                    <p class="muted pequeno" style="margin-top:12px">O PIN não fica visível depois. Se a pessoa esquecer, gere um novo em Editar.</p>`,
+                  botoes: [{ texto: 'Pronto', classe: 'btn-primario' }],
+                });
+              } else {
+                const ativo = G.$('input[name=ativo]:checked', corpo).value === '1';
+                const body = { acao: 'alterar', id: u.id, nome, perfis, ativo };
+                if (pin) body.pin = pin;
+                await G.funcao('gaiola-usuarios', body);
+                await carregarUsuarios();
+                redesenhar();
+                G.toast(pin ? 'Salvo. Novo PIN: ' + pin : 'Usuário salvo.', 'ok', pin ? 8000 : 3200);
+              }
+            },
+          },
+        ],
+      });
+    }
+
+    // =================================================================
+    // CELULARES
+    // =================================================================
+    async function carregarDispositivos() {
+      D.dispositivos = await G.q(G.sb.from('gaiola_dispositivos_publico').select('*').order('criado_em'));
+    }
+    async function abaCelulares(sec) {
+      await carregarDispositivos();
+      sec.innerHTML = `
+        <div class="card pilha" style="margin-bottom:16px">
+          <h2>Parear um celular</h2>
+          <div class="setores-escolha">${Object.entries(G.SETORES).map(([k, s], i) => `<label style="--c:${s.cor}"><input type="radio" name="setor" value="${k}" ${i === 0 ? 'checked' : ''}>${s.nome}</label>`).join('')}</div>
+          <div class="linha" style="flex-wrap:nowrap">
+            <input class="input" data-apelido maxlength="60" placeholder="Nome do celular">
+            <button class="btn btn-primario" data-gerar style="white-space:nowrap">Gerar QR de ativação</button>
+          </div>
+          <p class="muted pequeno">O QR vale 30 minutos e só pode ser usado uma vez. Leia com a câmera do celular e abra o link no <strong>Chrome</strong> (o NFC só funciona nele).</p>
+        </div>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Celular</th><th>Setor</th><th>Situação</th><th>Último uso</th><th>Último usuário</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>`;
+      const apelido = G.$('[data-apelido]', sec);
+      const sugerir = () => {
+        const setor = G.$('input[name=setor]:checked', sec).value;
+        const n = D.dispositivos.filter((d) => d.setor === setor).length + 1;
+        apelido.value = `${G.setorNome(setor)} ${String(n).padStart(2, '0')}`;
+      };
+      G.$$('input[name=setor]', sec).forEach((r) => r.addEventListener('change', sugerir));
+      sugerir();
+
+      const desenhar = () => {
+        const ordem = { producao: 1, esmaltacao: 2, expedicao: 3 };
+        const lista = D.dispositivos.slice().sort((a, b) => ordem[a.setor] - ordem[b.setor] || a.apelido.localeCompare(b.apelido));
+        G.$('tbody', sec).innerHTML = lista.length ? lista.map((d) => `
+          <tr class="${d.ativo ? '' : 'inativo'}">
+            <td><strong>${G.esc(d.apelido)}</strong><span class="sub">pareado em ${G.fmtDataHora(d.criado_em)}</span></td>
+            <td>${seloSetor(d.setor)}</td>
+            <td>${d.ativo ? '<span class="selo ok">Ativo</span>' : `<span class="selo vermelho">Bloqueado</span><span class="sub">${G.fmtDataHora(d.bloqueado_em)}${d.bloqueado_motivo ? ' · ' + G.esc(d.bloqueado_motivo) : ''}</span>`}</td>
+            <td>${d.ultimo_uso ? `${G.haQuanto(d.ultimo_uso)}<span class="sub">${G.fmtDataHora(d.ultimo_uso)}</span>` : '<span class="muted">nunca</span>'}</td>
+            <td>${G.esc(d.ultimo_usuario_nome || '—')}</td>
+            <td class="acoes">
+              <button class="btn btn-pequeno" data-quem="${d.id}">Quem usou</button>
+              ${d.ativo ? `<button class="btn btn-pequeno btn-perigo" data-bloquear="${d.id}">Bloquear</button>` : `<button class="btn btn-pequeno" data-desbloquear="${d.id}">Desbloquear</button>`}
+            </td>
+          </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum celular pareado ainda.</td></tr>';
+      };
+      desenhar();
+
+      G.$('[data-gerar]', sec).addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const setor = G.$('input[name=setor]:checked', sec).value;
+        const nome = apelido.value.trim();
+        if (!nome) return G.toast('Dê um nome ao celular.', 'erro');
+        btn.disabled = true;
+        try {
+          const r = await G.rpc('gaiola_gerar_ativacao', { p_setor: setor, p_apelido: nome });
+          await modalAtivacao(r, setor, nome, async () => { await carregarDispositivos(); desenhar(); sugerir(); });
+        } catch (e) { G.toast(e.message, 'erro', 5000); }
+        finally { btn.disabled = false; }
+      });
+
+      sec.addEventListener('click', async (e) => {
+        const bq = e.target.closest('[data-bloquear]'), dq = e.target.closest('[data-desbloquear]'), qu = e.target.closest('[data-quem]');
+        if (bq) {
+          const d = D.dispositivos.find((x) => x.id === bq.dataset.bloquear);
+          G.modal({
+            titulo: 'Bloquear ' + d.apelido,
+            corpo: `<p style="margin-bottom:12px">O celular para de funcionar <strong>na hora</strong>. Para voltar a usar, desbloqueie aqui ou pareie de novo.</p>
+              <label class="campo"><span>Motivo</span><input class="input" data-motivo placeholder="Ex.: celular perdido"></label>`,
+            botoes: [
+              { texto: 'Cancelar' },
+              { texto: 'Bloquear agora', classe: 'btn-perigo', acao: async (m) => {
+                await G.rpc('gaiola_bloquear_dispositivo', { p_id: d.id, p_bloquear: true, p_motivo: G.$('[data-motivo]', m.el).value.trim() || null });
+                await carregarDispositivos(); desenhar(); G.toast('Celular bloqueado.', 'ok');
+              } },
+            ],
+          });
+        } else if (dq) {
+          const d = D.dispositivos.find((x) => x.id === dq.dataset.desbloquear);
+          if (!(await G.confirmar(`Desbloquear "${d.apelido}"? Ele volta a funcionar com o mesmo pareamento.`, { ok: 'Desbloquear' }))) return;
+          try {
+            await G.rpc('gaiola_bloquear_dispositivo', { p_id: d.id, p_bloquear: false, p_motivo: null });
+            await carregarDispositivos(); desenhar(); G.toast('Celular desbloqueado.', 'ok');
+          } catch (er) { G.toast(er.message, 'erro', 5000); }
+        } else if (qu) {
+          quemUsou(D.dispositivos.find((x) => x.id === qu.dataset.quem));
+        }
+      });
+    }
+
+    async function modalAtivacao(r, setor, nome, aoParear) {
+      const url = G.urlAtivacao(r.codigo);
+      const svg = await G.qrSVG(url, 'M');
+      const geradoEm = Date.now();
+      let timer = null, poll = null, pareado = false;
+      const corpo = G.el(`<div class="qr-box">
+        <div>${seloSetor(setor)} <strong style="font-size:1.1rem;margin-left:6px">${G.esc(nome)}</strong></div>
+        <div data-qr>${svg}</div>
+        <div class="contagem num" data-conta>30:00</div>
+        <div class="muted pequeno">Código: <span class="mono">${G.esc(r.codigo)}</span></div>
+        <ol class="pequeno" style="text-align:left;margin:4px 0 0;padding-left:20px;color:var(--ink-2)">
+          <li>No celular do setor, abra a câmera e aponte para o QR.</li>
+          <li>Toque no link e abra no Chrome.</li>
+          <li>O celular mostra "Celular pareado: ${G.esc(nome)}".</li>
+        </ol>
+      </div>`);
+      const conta = G.$('[data-conta]', corpo);
+      const m = G.modal({
+        titulo: 'QR de ativação',
+        corpo,
+        botoes: [{ texto: 'Copiar link', acao: async () => { await navigator.clipboard.writeText(url); G.toast('Link copiado.'); return false; } }, { texto: 'Fechar', classe: 'btn-primario' }],
+        aoFechar: () => { clearInterval(timer); clearInterval(poll); },
+      });
+      const fim = new Date(r.expira_em).getTime();
+      const tique = () => {
+        const s = Math.max(0, Math.round((fim - Date.now()) / 1000));
+        conta.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+        if (s === 0 && !pareado) {
+          clearInterval(timer); clearInterval(poll);
+          G.$('[data-qr]', corpo).style.opacity = '.15';
+          conta.innerHTML = '<span style="color:var(--vermelho)">Expirou — gere outro</span>';
+        }
+      };
+      tique();
+      timer = setInterval(tique, 1000);
+      // Avisa quando o celular parear
+      poll = setInterval(async () => {
+        try {
+          const lista = await G.q(G.sb.from('gaiola_dispositivos_publico').select('id, criado_em').eq('apelido', nome).eq('setor', setor));
+          if (lista.some((d) => new Date(d.criado_em).getTime() >= geradoEm - 60000)) {
+            pareado = true;
+            clearInterval(poll); clearInterval(timer);
+            G.$('[data-qr]', corpo).innerHTML = '<div class="icone-grande ok" style="margin:30px auto">✓</div>';
+            conta.innerHTML = `<span style="color:var(--expedicao)">Pareado!</span>`;
+            G.bipe('ok');
+            aoParear && aoParear();
+          }
+        } catch (_) {}
+      }, 4000);
+      return m;
+    }
+
+    async function quemUsou(d) {
+      const m = G.modal({ titulo: 'Quem usou · ' + d.apelido, corpo: '<div class="vazio"><span class="carregando"></span></div>', botoes: [{ texto: 'Fechar' }] });
+      try {
+        const ev = await G.q(G.sb.from('gaiola_eventos').select('responsavel, criado_em').eq('dispositivo_id', d.id).order('criado_em', { ascending: false }).limit(2000));
+        const por = {};
+        ev.forEach((e) => {
+          const k = e.responsavel || '—';
+          por[k] = por[k] || { nome: k, n: 0, ultimo: e.criado_em, primeiro: e.criado_em };
+          por[k].n++;
+          por[k].primeiro = e.criado_em;
+        });
+        const lista = Object.values(por).sort((a, b) => new Date(b.ultimo) - new Date(a.ultimo));
+        m.corpo.innerHTML = `
+          <p class="muted pequeno" style="margin-bottom:10px">Pessoas que registraram ações neste celular. Último login: <strong>${G.esc(d.ultimo_usuario_nome || '—')}</strong> ${d.ultimo_uso ? '(' + G.haQuanto(d.ultimo_uso) + ')' : ''}.</p>
+          ${lista.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Pessoa</th><th class="num">Ações</th><th>Primeira</th><th>Última</th></tr></thead><tbody>
+            ${lista.map((p) => `<tr><td>${G.esc(p.nome)}</td><td class="num">${p.n}</td><td>${G.fmtDataHora(p.primeiro)}</td><td>${G.fmtDataHora(p.ultimo)}</td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="vazio">Nenhuma ação registrada neste celular ainda.</div>'}`;
+      } catch (e) { m.corpo.innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`; }
+    }
+
+    // =================================================================
+    // TAGS (gaiolas)
+    // =================================================================
+    async function carregarGaiolas() {
+      D.gaiolas = await G.q(G.sb.from('gaiolas').select('*').order('codigo'));
+      const ids = D.gaiolas.map((g) => g.ciclo_atual).filter(Boolean);
+      D.ciclos = {};
+      if (ids.length) {
+        const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, status, cliente, codigo_peca').in('id', ids));
+        cs.forEach((c) => (D.ciclos[c.id] = c));
+      }
+    }
+    const situacaoTag = (g) =>
+      g.situacao === 'perdida' ? { k: 'perdida', nome: 'Perdida', cls: 'vermelho' }
+      : g.situacao === 'danificada' ? { k: 'danificada', nome: 'Danificada', cls: 'vermelho' }
+      : g.ciclo_atual ? { k: 'em_uso', nome: 'Em uso', cls: 'producao' }
+      : { k: 'disponivel', nome: 'Disponível', cls: 'ok' };
+
+    async function abaTags(sec) {
+      await carregarGaiolas();
+      sec.innerHTML = `
+        <div class="resumo" data-resumo></div>
+        <div class="barra">
+          <input class="input" type="search" placeholder="Buscar gaiola" data-busca>
+          <select class="input" data-filtro style="max-width:200px">
+            <option value="">Todas</option><option value="disponivel">Disponíveis</option><option value="em_uso">Em uso</option>
+            <option value="perdida">Perdidas</option><option value="danificada">Danificadas</option><option value="sem_tag">Sem tag gravada</option>
+          </select>
+          <span class="espaco"></span>
+          <button class="btn" data-imprimir disabled>Imprimir etiquetas</button>
+          <button class="btn" data-sequencia>Gravar tags em sequência</button>
+          <button class="btn btn-primario" data-cadastrar>+ Cadastrar gaiolas</button>
+        </div>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th><input type="checkbox" data-todas aria-label="Selecionar todas"></th><th>Gaiola</th><th>Situação</th><th>Lote atual</th><th>Tag (UID)</th><th class="num">Usos</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>`;
+      const busca = G.$('[data-busca]', sec), filtro = G.$('[data-filtro]', sec), btnImp = G.$('[data-imprimir]', sec);
+      const sel = new Set();
+      const filtrados = () => {
+        const t = busca.value.trim().toUpperCase(), f = filtro.value;
+        return D.gaiolas.filter((g) => {
+          if (t && !g.codigo.includes(t) && !(g.descricao || '').toUpperCase().includes(t)) return false;
+          if (f === 'sem_tag') return !g.tag_uid;
+          if (f) return situacaoTag(g).k === f;
+          return true;
+        });
+      };
+      const desenhar = () => {
+        const cont = { disponivel: 0, em_uso: 0, perdida: 0, danificada: 0 };
+        D.gaiolas.forEach((g) => cont[situacaoTag(g).k]++);
+        const semTag = D.gaiolas.filter((g) => !g.tag_uid && g.situacao === 'ativa').length;
+        G.$('[data-resumo]', sec).innerHTML = [
+          ['Gaiolas', D.gaiolas.length], ['Disponíveis', cont.disponivel], ['Em uso', cont.em_uso],
+          ['Perdidas', cont.perdida], ['Danificadas', cont.danificada], ['Sem tag gravada', semTag],
+        ].map(([n, v]) => `<div class="item"><b>${v}</b><span>${n}</span></div>`).join('');
+        const lista = filtrados();
+        G.$('tbody', sec).innerHTML = lista.length ? lista.map((g) => {
+          const s = situacaoTag(g), c = g.ciclo_atual ? D.ciclos[g.ciclo_atual] : null;
+          return `<tr class="${g.ativo ? '' : 'inativo'}">
+            <td><input type="checkbox" data-sel="${g.codigo}" ${sel.has(g.codigo) ? 'checked' : ''} aria-label="Selecionar ${g.codigo}"></td>
+            <td><strong class="mono">${G.esc(g.codigo)}</strong>${g.descricao ? `<span class="sub">${G.esc(g.descricao)}</span>` : ''}</td>
+            <td><span class="selo ${s.cls}">${s.nome}</span>${g.situacao_motivo ? `<span class="sub">${G.esc(g.situacao_motivo)}</span>` : ''}</td>
+            <td>${c ? `<span class="mono">${G.esc(c.codigo)}</span> ${G.seloStatus(c.status)}<span class="sub">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)}</span>` : '<span class="muted">—</span>'}</td>
+            <td>${g.tag_uid ? `<span class="mono pequeno">${G.esc(g.tag_uid)}</span>` : '<span class="selo vermelho sem-ponto">Sem tag</span>'}</td>
+            <td class="num">${g.total_ciclos}</td>
+            <td class="acoes">
+              <button class="btn btn-pequeno" data-gravar="${g.codigo}">${g.tag_uid ? 'Trocar tag' : 'Gravar tag'}</button>
+              <button class="btn btn-pequeno" data-etiqueta="${g.codigo}">Etiqueta</button>
+              <button class="btn btn-pequeno" data-situacao="${g.codigo}">Situação</button>
+            </td>
+          </tr>`;
+        }).join('') : `<tr><td colspan="7" class="vazio">${D.gaiolas.length ? 'Nenhuma gaiola nesse filtro.' : 'Nenhuma gaiola cadastrada. Comece por “Cadastrar gaiolas” (piloto: 20).'}</td></tr>`;
+        G.$('[data-todas]', sec).checked = lista.length > 0 && lista.every((g) => sel.has(g.codigo));
+        btnImp.disabled = sel.size === 0;
+        btnImp.textContent = sel.size ? `Imprimir etiquetas (${sel.size})` : 'Imprimir etiquetas';
+      };
+      const recarregar = async () => { await carregarGaiolas(); desenhar(); };
+      busca.addEventListener('input', desenhar);
+      filtro.addEventListener('change', desenhar);
+      G.$('[data-todas]', sec).addEventListener('change', (e) => {
+        filtrados().forEach((g) => (e.target.checked ? sel.add(g.codigo) : sel.delete(g.codigo)));
+        desenhar();
+      });
+      sec.addEventListener('change', (e) => {
+        const c = e.target.closest('[data-sel]');
+        if (!c) return;
+        c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel);
+        G.$('[data-todas]', sec).checked = filtrados().every((g) => sel.has(g.codigo));
+        btnImp.disabled = sel.size === 0;
+        btnImp.textContent = sel.size ? `Imprimir etiquetas (${sel.size})` : 'Imprimir etiquetas';
+      });
+      btnImp.addEventListener('click', () => G.imprimirEtiquetas([...sel].sort()).catch((e) => G.toast(e.message, 'erro')));
+      G.$('[data-cadastrar]', sec).addEventListener('click', () => formCadastrarGaiolas(recarregar));
+      G.$('[data-sequencia]', sec).addEventListener('click', () => {
+        const proxima = D.gaiolas.find((g) => !g.tag_uid && g.situacao === 'ativa');
+        if (!proxima) return G.toast('Todas as gaiolas ativas já têm tag.', 'ok');
+        gravarTag(proxima.codigo, recarregar, true);
+      });
+      sec.addEventListener('click', (e) => {
+        const gr = e.target.closest('[data-gravar]'), et = e.target.closest('[data-etiqueta]'), si = e.target.closest('[data-situacao]');
+        if (gr) gravarTag(gr.dataset.gravar, recarregar, false);
+        else if (et) G.imprimirEtiquetas([et.dataset.etiqueta]).catch((er) => G.toast(er.message, 'erro'));
+        else if (si) formSituacao(D.gaiolas.find((g) => g.codigo === si.dataset.situacao), recarregar);
+      });
+      desenhar();
+    }
+
+    function formCadastrarGaiolas(recarregar) {
+      const ultimo = D.gaiolas.reduce((mx, g) => Math.max(mx, Number(g.codigo.slice(4)) || 0), 0);
+      const corpo = G.el(`<div class="pilha">
+        <div class="checks">
+          <label class="check"><input type="radio" name="modo" value="lote" checked> Várias em sequência</label>
+          <label class="check"><input type="radio" name="modo" value="uma"> Uma com código específico</label>
+        </div>
+        <div data-lote>
+          <label class="campo"><span>Quantas gaiolas novas?</span><input class="input num" type="number" min="1" max="200" value="${D.gaiolas.length ? 1 : 20}" data-qtd></label>
+          <p class="muted pequeno" data-previa></p>
+        </div>
+        <div data-uma class="oculto">
+          <label class="campo"><span>Código</span><input class="input mono" data-cod placeholder="ART-0001"></label>
+        </div>
+        <label class="campo"><span>Descrição (opcional)</span><input class="input" data-desc maxlength="120" placeholder="Ex.: gaiola grande, linha 2"></label>
+        <div data-prog class="oculto"><div class="progresso-barra"><i></i></div><p class="muted pequeno" style="margin-top:6px" data-prog-txt></p></div>
+      </div>`);
+      const qtd = G.$('[data-qtd]', corpo), previa = G.$('[data-previa]', corpo);
+      const cod = (n) => 'ART-' + String(n).padStart(4, '0');
+      const atualizar = () => {
+        const n = Math.max(1, Math.min(200, Number(qtd.value) || 1));
+        previa.textContent = n === 1 ? `Vai criar ${cod(ultimo + 1)}.` : `Vai criar de ${cod(ultimo + 1)} até ${cod(ultimo + n)}.`;
+      };
+      qtd.addEventListener('input', atualizar);
+      atualizar();
+      G.$$('input[name=modo]', corpo).forEach((r) => r.addEventListener('change', () => {
+        const lote = G.$('input[name=modo]:checked', corpo).value === 'lote';
+        G.$('[data-lote]', corpo).classList.toggle('oculto', !lote);
+        G.$('[data-uma]', corpo).classList.toggle('oculto', lote);
+      }));
+      G.modal({
+        titulo: 'Cadastrar gaiolas',
+        corpo,
+        botoes: [
+          { texto: 'Cancelar' },
+          {
+            texto: 'Cadastrar', classe: 'btn-primario',
+            acao: async () => {
+              const desc = G.$('[data-desc]', corpo).value.trim() || null;
+              if (G.$('input[name=modo]:checked', corpo).value === 'uma') {
+                const c = G.codigoGaiola(G.$('[data-cod]', corpo).value);
+                if (!c) throw new Error('Código inválido. Use o formato ART-0001.');
+                await G.rpc('gaiola_cadastrar', { p_codigo: c, p_descricao: desc });
+                await recarregar();
+                G.toast(`${c} cadastrada.`, 'ok');
+                return;
+              }
+              const n = Math.max(1, Math.min(200, Number(qtd.value) || 1));
+              const prog = G.$('[data-prog]', corpo), barra = G.$('.progresso-barra i', corpo), txt = G.$('[data-prog-txt]', corpo);
+              prog.classList.remove('oculto');
+              const criadas = [];
+              try {
+                for (let i = 0; i < n; i++) {
+                  criadas.push(await G.rpc('gaiola_cadastrar', { p_codigo: null, p_descricao: desc }));
+                  barra.style.width = ((i + 1) / n) * 100 + '%';
+                  txt.textContent = `${i + 1} de ${n} — ${criadas[criadas.length - 1]}`;
+                }
+              } finally {
+                await recarregar();
+              }
+              G.toast(`${criadas.length} gaiola(s) cadastrada(s): ${criadas[0]}${criadas.length > 1 ? ' a ' + criadas[criadas.length - 1] : ''}.`, 'ok', 5000);
+            },
+          },
+        ],
+      });
+    }
+
+    // Grava o link da gaiola na tag (Web NFC) e vincula o UID no banco.
+    function gravarTag(codigo, recarregar, sequencia) {
+      const g = D.gaiolas.find((x) => x.codigo === codigo);
+      if (!G.nfcSuportado()) {
+        const link = location.origin + location.pathname + '#tags';
+        G.qrSVG(link).then((svg) => G.modal({
+          titulo: 'Gravar tag',
+          corpo: `<div class="qr-box"><p>A gravação de tag só funciona no <strong>Chrome do celular Android</strong> com NFC ligado.</p>${svg}<p class="muted pequeno">Abra esta tela no celular (entre como admin) e toque em “Gravar tag”.</p></div>`,
+          botoes: [{ texto: 'Fechar', classe: 'btn-primario' }],
+        }));
+        return;
+      }
+      let nfc = null, ocupado = false, feito = false;
+      const corpo = G.el(`<div class="pilha" style="text-align:center">
+        <div class="gravar-alvo mono">${G.esc(codigo)}</div>
+        ${g.tag_uid ? `<div class="aviso atencao" style="text-align:left">Esta gaiola já tem a tag <span class="mono">${G.esc(g.tag_uid)}</span>. Gravar agora troca pela tag nova (a antiga deixa de valer).</div>` : ''}
+        <div class="leitor-nfc"><div class="onda">NFC</div><strong data-st>Encoste a tag NOVA atrás do celular e segure parada</strong><span class="muted pequeno" data-sub>Grava o link ${G.esc(G.urlGaiola(codigo))}</span></div>
+      </div>`);
+      const st = G.$('[data-st]', corpo), sub = G.$('[data-sub]', corpo);
+      const proxima = () => D.gaiolas.find((x) => !x.tag_uid && x.situacao === 'ativa' && x.codigo !== codigo);
+      const botoes = [{ texto: 'Fechar' }];
+      if (sequencia) botoes.push({ texto: 'Pular esta', acao: () => { const p = proxima(); if (p) setTimeout(() => gravarTag(p.codigo, recarregar, true), 0); } });
+      const m = G.modal({ titulo: sequencia ? 'Gravar tags em sequência' : 'Gravar tag', corpo, botoes, aoFechar: () => nfc && nfc.parar() });
+
+      nfc = G.lerNFC({
+        aoErro: (e) => { if (!feito) { st.textContent = e.message; } },
+        aoLer: async ({ serial, registros, leitor }) => {
+          if (ocupado || feito) return;
+          ocupado = true;
+          m.erro('');
+          try {
+            if (!serial) throw new Error('Não consegui ler o número (UID) da tag. Tente de novo.');
+            const dona = D.gaiolas.find((x) => x.tag_uid && x.tag_uid.toLowerCase() === serial.toLowerCase());
+            if (dona && dona.codigo !== codigo) throw new Error(`Esta tag já é da ${dona.codigo}. Use uma tag nova.`);
+            const gravado = registros.map((r) => G.codigoGaiola(r.texto)).find(Boolean);
+            if (gravado && gravado !== codigo) throw new Error(`Esta tag já foi gravada com ${gravado}. Tag não é regravada: use uma tag nova.`);
+            if (!gravado) {
+              st.textContent = 'Gravando… não tire a tag';
+              await leitor.write({ records: [{ recordType: 'url', data: G.urlGaiola(codigo) }] });
+            }
+            st.textContent = 'Vinculando no sistema…';
+            await G.rpc('gaiola_vincular_tag', { p_gaiola: codigo, p_tag_uid: serial });
+            feito = true;
+            nfc.parar();
+            G.vibrar(150); G.bipe('ok');
+            await recarregar();
+            G.$('.onda', corpo).outerHTML = '<div class="icone-grande ok">✓</div>';
+            st.textContent = `Tag gravada e vinculada à ${codigo}`;
+            sub.innerHTML = `UID <span class="mono">${G.esc(serial)}</span>`;
+            const p = sequencia ? proxima() : null;
+            const rod = G.$('.modal-rodape', m.el);
+            G.$$('button', rod).forEach((b) => { if (b.textContent === 'Pular esta') b.remove(); });
+            if (p) {
+              const b = G.el(`<button class="btn btn-primario">Próxima: ${G.esc(p.codigo)}</button>`);
+              b.addEventListener('click', () => { m.fechar(); gravarTag(p.codigo, recarregar, true); });
+              rod.appendChild(b);
+              b.focus();
+            } else if (sequencia) {
+              sub.innerHTML += '<br><strong>Todas as gaiolas ativas já têm tag.</strong>';
+            }
+          } catch (e) {
+            const er = G.erroNFC(e) || e;
+            m.erro(er.message || String(er));
+            st.textContent = 'Encoste a tag NOVA atrás do celular e segure parada';
+            G.vibrar([60, 60, 60]); G.bipe('erro');
+          } finally {
+            ocupado = false;
+          }
+        },
+      });
+    }
+
+    function formSituacao(g, recarregar) {
+      const c = g.ciclo_atual ? D.ciclos[g.ciclo_atual] : null;
+      const corpo = G.el(`<div class="pilha">
+        <div class="checks">
+          ${[['ativa', 'Ativa'], ['perdida', 'Perdida'], ['danificada', 'Danificada']].map(([v, t]) => `<label class="check"><input type="radio" name="sit" value="${v}" ${g.situacao === v ? 'checked' : ''}> ${t}</label>`).join('')}
+        </div>
+        <label class="campo"><span>Motivo</span><input class="input" data-motivo maxlength="200" value="${G.esc(g.situacao_motivo || '')}" placeholder="Obrigatório para perdida ou danificada"></label>
+        ${c ? `<div class="aviso atencao">Atenção: esta gaiola está com o lote <strong>${G.esc(c.codigo)}</strong> aberto (${G.esc(G.statusInfo(c.status).nome)}). O lote continua no sistema.</div>` : ''}
+        <p class="muted pequeno">Perdida ou danificada: a tag para de ser aceita. Fica registrado no histórico.</p>
+      </div>`);
+      G.modal({
+        titulo: 'Situação da ' + g.codigo,
+        corpo,
+        botoes: [
+          { texto: 'Cancelar' },
+          { texto: 'Salvar', classe: 'btn-primario', acao: async () => {
+            await G.rpc('gaiola_marcar_situacao', { p_gaiola: g.codigo, p_situacao: G.$('input[name=sit]:checked', corpo).value, p_motivo: G.$('[data-motivo]', corpo).value.trim() || null });
+            await recarregar();
+            G.toast('Situação salva.', 'ok');
+          } },
+        ],
+      });
+    }
+
+    // =================================================================
+    // CADASTROS (clientes, peças, embalagens, motivos)
+    // =================================================================
+    const CAD = {
+      clientes: {
+        titulo: 'Clientes', tabela: 'gaiola_clientes', ordem: 'nome', chave: 'nome',
+        colunas: [['Nome', (r) => `<strong>${G.esc(r.nome)}</strong>`]],
+        busca: (r) => r.nome,
+        campos: [{ k: 'nome', t: 'Nome do cliente', chave: true, max: 120, obrig: true, ajuda: 'Para renomear, crie um novo e desative o antigo.' }],
+        salvar: (d) => G.rpc('gaiola_salvar_cliente', { p_nome: d.nome, p_ativo: d.ativo }),
+        colar: { ajuda: 'Um cliente por linha.', exemplo: 'ATLAS\nMUELLER', ler: (p) => ({ nome: p[0], ativo: true }) },
+      },
+      pecas: {
+        titulo: 'Peças', tabela: 'gaiola_pecas', ordem: 'codigo', chave: 'codigo',
+        colunas: [['Código', (r) => `<strong class="mono">${G.esc(r.codigo)}</strong>`], ['Descrição', (r) => G.esc(r.descricao || '—')], ['Cliente', (r) => G.esc(r.cliente || '—')]],
+        busca: (r) => [r.codigo, r.descricao, r.cliente].join(' '),
+        campos: [
+          { k: 'codigo', t: 'Código da peça', chave: true, max: 60, obrig: true, maiusc: true, mono: true },
+          { k: 'descricao', t: 'Descrição', max: 160 },
+          { k: 'cliente', t: 'Cliente', max: 120, lista: 'dl-clientes' },
+        ],
+        salvar: (d) => G.rpc('gaiola_salvar_peca', { p_codigo: d.codigo, p_descricao: d.descricao || null, p_cliente: d.cliente || null, p_ativo: d.ativo }),
+        colar: { ajuda: 'Copie as colunas do Excel: Código ⇥ Descrição ⇥ Cliente (descrição e cliente são opcionais).', exemplo: '401-1\tTrempe 4 bocas\tATLAS', ler: (p) => ({ codigo: (p[0] || '').toUpperCase(), descricao: p[1] || '', cliente: p[2] || '', ativo: true }) },
+      },
+      embalagens: {
+        titulo: 'Embalagens', tabela: 'gaiola_embalagens', ordem: 'codigo', chave: 'codigo',
+        colunas: [
+          ['Código', (r) => `<strong class="mono">${G.esc(r.codigo)}</strong>`], ['Descrição', (r) => G.esc(r.descricao || '—')],
+          ['Capacidade', (r) => `<span class="num">${G.fmtNum(r.capacidade)}</span>`], ['Cliente', (r) => G.esc(r.cliente || '—')], ['Peça', (r) => G.esc(r.codigo_peca || '—')],
+        ],
+        busca: (r) => [r.codigo, r.descricao, r.cliente, r.codigo_peca].join(' '),
+        campos: [
+          { k: 'codigo', t: 'Código da embalagem', chave: true, max: 40, obrig: true, maiusc: true, mono: true },
+          { k: 'descricao', t: 'Descrição', max: 160 },
+          { k: 'capacidade', t: 'Capacidade (peças por embalagem)', tipo: 'num', obrig: true },
+          { k: 'cliente', t: 'Cliente (opcional)', max: 120, lista: 'dl-clientes' },
+          { k: 'codigo_peca', t: 'Peça (opcional)', max: 60, lista: 'dl-pecas', maiusc: true },
+        ],
+        salvar: (d) => {
+          if (!(d.capacidade > 0)) throw new Error('Capacidade precisa ser maior que zero.');
+          return G.rpc('gaiola_salvar_embalagem', { p_codigo: d.codigo, p_descricao: d.descricao || null, p_capacidade: d.capacidade, p_cliente: d.cliente || null, p_codigo_peca: d.codigo_peca || null, p_ativo: d.ativo });
+        },
+        colar: { ajuda: 'Código ⇥ Descrição ⇥ Capacidade ⇥ Cliente ⇥ Peça (cliente e peça opcionais).', exemplo: 'CX-50\tCaixa 50\t50\tATLAS\t401-1', ler: (p) => ({ codigo: (p[0] || '').toUpperCase(), descricao: p[1] || '', capacidade: parseInt(p[2], 10), cliente: p[3] || '', codigo_peca: (p[4] || '').toUpperCase(), ativo: true }) },
+      },
+      motivos: {
+        titulo: 'Motivos de falta', tabela: 'gaiola_motivos', ordem: 'ordem', chave: 'nome',
+        colunas: [
+          ['Ordem', (r) => `<span class="num">${r.ordem}</span>`], ['Motivo', (r) => `<strong>${G.esc(r.nome)}</strong>`],
+          ['Erro de produção', (r) => (r.erro_producao ? '<span class="selo vermelho sem-ponto">Sim</span>' : '<span class="muted">Não</span>')],
+          ['Exige descrição', (r) => (r.exige_texto ? 'Sim' : '<span class="muted">Não</span>')],
+        ],
+        busca: (r) => r.nome,
+        campos: [
+          { k: 'nome', t: 'Motivo', chave: true, max: 80, obrig: true },
+          { k: 'ordem', t: 'Ordem na lista', tipo: 'num', padrao: 100 },
+          { k: 'erro_producao', t: 'Conta como erro de contagem da Produção', tipo: 'bool' },
+          { k: 'exige_texto', t: 'Exige descrição ao justificar', tipo: 'bool' },
+        ],
+        salvar: (d) => G.rpc('gaiola_salvar_motivo', { p_nome: d.nome, p_erro_producao: !!d.erro_producao, p_exige_texto: !!d.exige_texto, p_ativo: d.ativo, p_ordem: d.ordem || 100 }),
+      },
+    };
+
+    async function carregarCad(k) {
+      const c = CAD[k];
+      D[k] = await G.q(G.sb.from(c.tabela).select('*').order(c.ordem).order(c.chave));
+      if (k === 'clientes') G.$('#dl-clientes').innerHTML = D.clientes.filter((r) => r.ativo).map((r) => `<option value="${G.esc(r.nome)}">`).join('');
+      if (k === 'pecas') G.$('#dl-pecas').innerHTML = D.pecas.filter((r) => r.ativo).map((r) => `<option value="${G.esc(r.codigo)}">${G.esc(r.descricao || '')}</option>`).join('');
+    }
+
+    async function abaCadastros(sec) {
+      await Promise.all(Object.keys(CAD).map(carregarCad));
+      let atual = 'clientes';
+      sec.innerHTML = `
+        <div class="sub-abas">${Object.entries(CAD).map(([k, c]) => `<button class="sub-aba" data-cad="${k}">${c.titulo}</button>`).join('')}</div>
+        <div class="barra">
+          <input class="input" type="search" placeholder="Buscar" data-busca>
+          <label class="check"><input type="checkbox" data-inativos> Mostrar inativos</label>
+          <span class="espaco"></span>
+          <button class="btn" data-colar>Colar lista</button>
+          <button class="btn btn-primario" data-novo>+ Novo</button>
+        </div>
+        <div class="tabela-wrap"><table class="tabela"><thead></thead><tbody></tbody></table></div>`;
+      const busca = G.$('[data-busca]', sec), inativos = G.$('[data-inativos]', sec);
+      const desenhar = () => {
+        const c = CAD[atual];
+        G.$$('.sub-aba', sec).forEach((b) => b.classList.toggle('ativa', b.dataset.cad === atual));
+        G.$('[data-colar]', sec).classList.toggle('oculto', !c.colar);
+        G.$('thead', sec).innerHTML = `<tr>${c.colunas.map(([t]) => `<th>${t}</th>`).join('')}<th>Situação</th><th></th></tr>`;
+        const t = busca.value.trim().toLowerCase();
+        const lista = D[atual].filter((r) => (inativos.checked || r.ativo) && (!t || c.busca(r).toLowerCase().includes(t)));
+        const ocultos = D[atual].filter((r) => !r.ativo).length;
+        G.$('tbody', sec).innerHTML = lista.length ? lista.map((r, i) => `
+          <tr class="${r.ativo ? '' : 'inativo'}">
+            ${c.colunas.map(([, f]) => `<td>${f(r)}</td>`).join('')}
+            <td>${r.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo cinza">Inativo</span>'}</td>
+            <td class="acoes"><button class="btn btn-pequeno" data-editar="${G.esc(String(r[c.chave]))}">Editar</button></td>
+          </tr>`).join('') : `<tr><td colspan="${c.colunas.length + 2}" class="vazio">${D[atual].length ? 'Nada encontrado' + (ocultos && !inativos.checked ? ` (${ocultos} inativo${ocultos > 1 ? 's' : ''} oculto${ocultos > 1 ? 's' : ''})` : '') + '.' : 'Nenhum cadastro ainda. Use “+ Novo” ou “Colar lista”.'}</td></tr>`;
+      };
+      const recarregar = async () => { await carregarCad(atual); desenhar(); };
+      G.$$('.sub-aba', sec).forEach((b) => b.addEventListener('click', () => { atual = b.dataset.cad; busca.value = ''; desenhar(); }));
+      busca.addEventListener('input', desenhar);
+      inativos.addEventListener('change', desenhar);
+      G.$('[data-novo]', sec).addEventListener('click', () => formCadastro(atual, null, recarregar));
+      G.$('[data-colar]', sec).addEventListener('click', () => formColar(atual, recarregar));
+      sec.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-editar]');
+        if (b) formCadastro(atual, D[atual].find((r) => String(r[CAD[atual].chave]) === b.dataset.editar), recarregar);
+      });
+      desenhar();
+    }
+
+    function formCadastro(k, r, recarregar) {
+      const c = CAD[k], novo = !r;
+      const campoHTML = (f) => {
+        const v = r ? r[f.k] : f.padrao;
+        if (f.tipo === 'bool') return `<label class="check" style="margin-top:12px"><input type="checkbox" data-f="${f.k}" ${v ? 'checked' : ''}> ${G.esc(f.t)}</label>`;
+        return `<label class="campo"><span>${G.esc(f.t)}</span>
+          <input class="input ${f.mono ? 'mono' : ''}" data-f="${f.k}" ${f.tipo === 'num' ? 'type="number" inputmode="numeric" min="0"' : ''} ${f.max ? `maxlength="${f.max}"` : ''}
+            ${f.lista ? `list="${f.lista}"` : ''} ${f.chave && !novo ? 'disabled' : ''} value="${G.esc(v ?? '')}" autocomplete="off">
+          ${f.ajuda && f.chave && !novo ? `<small>${G.esc(f.ajuda)}</small>` : ''}</label>`;
+      };
+      const corpo = G.el(`<div>${c.campos.map(campoHTML).join('')}
+        <label class="check" style="margin-top:12px"><input type="checkbox" data-f="ativo" ${!r || r.ativo ? 'checked' : ''}> Ativo (aparece nas listas)</label></div>`);
+      G.modal({
+        titulo: (novo ? 'Novo — ' : 'Editar — ') + c.titulo,
+        corpo,
+        botoes: [
+          { texto: 'Cancelar' },
+          { texto: 'Salvar', classe: 'btn-primario', acao: async () => {
+            const d = {};
+            for (const f of c.campos.concat([{ k: 'ativo', tipo: 'bool' }])) {
+              const el = G.$(`[data-f="${f.k}"]`, corpo);
+              if (f.tipo === 'bool') d[f.k] = el.checked;
+              else if (f.tipo === 'num') d[f.k] = el.value === '' ? null : parseInt(el.value, 10);
+              else d[f.k] = f.maiusc ? el.value.trim().toUpperCase() : el.value.trim();
+              if (f.obrig && (d[f.k] === '' || d[f.k] == null || Number.isNaN(d[f.k]))) throw new Error(`Preencha "${f.t}".`);
+            }
+            if (novo && D[k].some((x) => String(x[c.chave]).toUpperCase() === String(d[c.chave]).toUpperCase())) {
+              throw new Error(`"${d[c.chave]}" já existe. Use Editar.`);
+            }
+            await c.salvar(d);
+            await recarregar();
+            G.toast('Salvo.', 'ok');
+          } },
+        ],
+      });
+    }
+
+    function formColar(k, recarregar) {
+      const c = CAD[k];
+      const corpo = G.el(`<div class="pilha">
+        <p class="muted">${G.esc(c.colar.ajuda)}</p>
+        <textarea class="input" data-txt placeholder="${G.esc(c.colar.exemplo)}"></textarea>
+        <p class="pequeno" data-previa></p>
+        <div data-prog class="oculto"><div class="progresso-barra"><i></i></div></div>
+        <ul class="lista-erros oculto" data-erros></ul>
+      </div>`);
+      const txt = G.$('[data-txt]', corpo), previa = G.$('[data-previa]', corpo);
+      const linhas = () => txt.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+        .map((l) => (l.includes('\t') ? l.split('\t') : l.split(';')).map((p) => p.trim()))
+        .map(c.colar.ler);
+      const atualizar = () => {
+        const ls = linhas();
+        const existentes = ls.filter((d) => D[k].some((x) => String(x[c.chave]).toUpperCase() === String(d[c.chave] || '').toUpperCase())).length;
+        previa.textContent = ls.length ? `${ls.length} linha(s): ${ls.length - existentes} nova(s), ${existentes} já existente(s) (serão atualizadas e reativadas).` : '';
+      };
+      txt.addEventListener('input', atualizar);
+      G.modal({
+        titulo: 'Colar lista — ' + c.titulo,
+        corpo,
+        largo: true,
+        botoes: [
+          { texto: 'Fechar' },
+          { texto: 'Importar', classe: 'btn-primario', acao: async () => {
+            const ls = linhas();
+            if (!ls.length) throw new Error('Cole pelo menos uma linha.');
+            const prog = G.$('[data-prog]', corpo), barra = G.$('.progresso-barra i', corpo), errosEl = G.$('[data-erros]', corpo);
+            prog.classList.remove('oculto');
+            const erros = [];
+            let ok = 0;
+            for (let i = 0; i < ls.length; i++) {
+              try { await c.salvar(ls[i]); ok++; }
+              catch (e) {
+                erros.push(`Linha ${i + 1} (${ls[i][c.chave] || 'vazia'}): ${e.message}`);
+                if (e.message === G.SEM_REDE) break;
+              }
+              barra.style.width = ((i + 1) / ls.length) * 100 + '%';
+            }
+            await recarregar();
+            if (erros.length) {
+              errosEl.innerHTML = erros.map((e) => `<li>${G.esc(e)}</li>`).join('');
+              errosEl.classList.remove('oculto');
+              throw new Error(`${ok} importada(s), ${erros.length} com erro (veja abaixo).`);
+            }
+            G.toast(`${ok} importada(s).`, 'ok');
+          } },
+        ],
+      });
+    }
+
+    mostrarAba(location.hash.slice(1));
+  })();
+  </script>
+</body>
+</html>

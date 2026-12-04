@@ -1,0 +1,682 @@
+/* =====================================================================
+   Gaiolas NFC — Tremps · código comum a todas as páginas
+   Precisa de: supabase-js v2 (CDN) carregado antes deste arquivo.
+   Só chave PÚBLICA aqui. Nunca coloque service_role / Gemini neste repo.
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  const G = (window.G = {});
+
+  // ------------------------------------------------------------------
+  // Configuração
+  // ------------------------------------------------------------------
+  G.SUPABASE_URL = 'https://pbxdedltrnnsfihissuq.supabase.co';
+  G.SUPABASE_KEY = 'sb_publishable_GsGJt86tb_ieElxwsI53RA_dcoFLaZV'; // chave pública
+  // Domínio FIXO: vai gravado nas tags NFC (que nunca são regravadas). Não mude depois de gravar.
+  G.SITE_URL = 'https://gaiolas.robotics100.com.br';
+  G.TZ = 'America/Sao_Paulo';
+  G.DOMINIO_LOGIN = 'gaiolas.local';
+  G.SEM_REDE = 'Sem conexão — nada foi registrado.';
+
+  // Logout automático por inatividade (troca de turno)
+  G.HORAS_INATIVO_PAREADO = 4;    // celular pareado de setor
+  G.HORAS_INATIVO_PESSOAL = 12;   // PC / celular de PCP e gerência
+
+  G.LIB = {
+    qrcode: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
+    jsqr: 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+  };
+
+  G.sb = window.supabase.createClient(G.SUPABASE_URL, G.SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'gaiola_auth' },
+  });
+
+  // ------------------------------------------------------------------
+  // Setores, perfis, status
+  // ------------------------------------------------------------------
+  G.SETORES = {
+    producao: { nome: 'Produção', cor: '#1d4ed8' },
+    esmaltacao: { nome: 'Esmaltação', cor: '#d97706' },
+    expedicao: { nome: 'Expedição', cor: '#15803d' },
+  };
+  G.PERFIS = {
+    producao: 'Produção',
+    esmaltacao: 'Esmaltação',
+    expedicao: 'Expedição',
+    pcp: 'PCP',
+    gerencia: 'Gerência',
+    admin: 'Admin',
+  };
+  G.setorNome = (s) => (G.SETORES[s] ? G.SETORES[s].nome : G.PERFIS[s] || s || '—');
+
+  G.STATUS = {
+    vazia: { nome: 'Disponível', cls: 'cinza' },
+    aguardando_jateamento: { nome: 'Aguardando jateamento', cls: 'jateamento' },
+    disponivel_esmaltacao: { nome: 'No pátio', cls: 'producao' },
+    correcao_producao: { nome: 'Em correção', cls: 'vermelho' },
+    em_esmaltacao: { nome: 'Em esmaltação', cls: 'esmaltacao' },
+    aguardando_embalagem: { nome: 'Aguardando embalagem', cls: 'expedicao' },
+    correcao_quantidade: { nome: 'Correção de quantidade', cls: 'vermelho' },
+    pendente_justificativa: { nome: 'Falta pendente', cls: 'vermelho' },
+    encerrada: { nome: 'Encerrada', cls: 'ok' },
+    cancelada: { nome: 'Cancelada', cls: 'cinza' },
+  };
+  G.statusInfo = (s) => G.STATUS[s] || { nome: s || '—', cls: 'cinza' };
+  G.seloStatus = (s) => {
+    const i = G.statusInfo(s);
+    return `<span class="selo ${i.cls}">${G.esc(i.nome)}</span>`;
+  };
+
+  G.ACOES = {
+    cadastro_gaiola: 'Gaiola cadastrada',
+    situacao_gaiola: 'Situação da tag alterada',
+    abrir: 'Gaiola apontada',
+    liberar_jateamento: 'Liberada após jateamento',
+    recusar: 'Recusada pela Esmaltação',
+    corrigir: 'Corrigida pela Produção',
+    iniciar_esmaltacao: 'Esmaltação iniciada',
+    registrar_externa: 'Etiqueta azul registrada',
+    receber: 'Recebida na Expedição',
+    expedir: 'Registrada na Expedição',
+    corrigir_quantidade: 'Quantidade corrigida',
+    justificar: 'Falta justificada',
+    encerrar: 'Lote encerrado',
+    cancelar: 'Lote cancelado',
+  };
+
+  G.CAMPOS = {
+    cliente: 'Cliente',
+    codigo_peca: 'Cód. / Peça',
+    quantidade: 'Quantidade',
+    quem_fez: 'Quem fez',
+    pre_inspecao_por: 'Pré-inspeção',
+    destino: 'Destino',
+    status: 'Status',
+  };
+
+  // ------------------------------------------------------------------
+  // Utilidades
+  // ------------------------------------------------------------------
+  G.esc = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  G.$ = (sel, raiz = document) => raiz.querySelector(sel);
+  G.$$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
+  G.el = (html) => {
+    const t = document.createElement('template');
+    t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  };
+  G.fmtNum = (n) => (n == null ? '—' : Number(n).toLocaleString('pt-BR'));
+
+  const fmt = (op) => new Intl.DateTimeFormat('pt-BR', { timeZone: G.TZ, ...op });
+  const fDH = fmt({ day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fD = fmt({ day: '2-digit', month: '2-digit', year: 'numeric' });
+  const fH = fmt({ hour: '2-digit', minute: '2-digit' });
+  G.fmtDataHora = (d) => (d ? fDH.format(new Date(d)) : '—');
+  G.fmtData = (d) => {
+    if (!d) return '—';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { const [a, m, dd] = d.split('-'); return `${dd}/${m}/${a}`; }
+    return fD.format(new Date(d));
+  };
+  G.fmtHora = (d) => (d ? fH.format(new Date(d)) : '—');
+  G.hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date());
+  G.haQuanto = (d) => {
+    if (!d) return '—';
+    const s = Math.max(0, (Date.now() - new Date(d).getTime()) / 1000);
+    if (s < 60) return 'agora';
+    const m = Math.floor(s / 60);
+    if (m < 60) return `há ${m} min`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `há ${h} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+    const dias = Math.floor(h / 24);
+    return `há ${dias} dia${dias > 1 ? 's' : ''}`;
+  };
+
+  G.carregarScript = (url) =>
+    new Promise((ok, falha) => {
+      if (document.querySelector(`script[src="${url}"]`)) {
+        const s = document.querySelector(`script[src="${url}"]`);
+        if (s.dataset.ok) return ok();
+        s.addEventListener('load', () => ok());
+        s.addEventListener('error', () => falha(new Error('Falha ao carregar biblioteca.')));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = () => { s.dataset.ok = '1'; ok(); };
+      s.onerror = () => falha(new Error('Sem conexão para carregar a biblioteca.'));
+      document.head.appendChild(s);
+    });
+
+  G.vibrar = (p = 80) => { try { navigator.vibrate && navigator.vibrate(p); } catch (_) {} };
+  G.bipe = (tipo = 'ok') => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      G._audio = G._audio || new Ctx();
+      const a = G._audio, o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine';
+      o.frequency.value = tipo === 'erro' ? 220 : 880;
+      g.gain.setValueAtTime(0.0001, a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.3, a.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + (tipo === 'erro' ? 0.5 : 0.15));
+      o.connect(g).connect(a.destination);
+      o.start();
+      o.stop(a.currentTime + (tipo === 'erro' ? 0.5 : 0.16));
+    } catch (_) {}
+  };
+
+  // ------------------------------------------------------------------
+  // Banco: erros em português, sem rede = nada registrado
+  // ------------------------------------------------------------------
+  G.msgErro = (e) => {
+    let m = (e && (e.message || e.error_description || e.error)) || String(e || 'Erro desconhecido.');
+    if (/failed to fetch|networkerror|load failed|network request failed|fetch failed|failed to send/i.test(m)) return G.SEM_REDE;
+    if (/jwt expired|invalid jwt|refresh token/i.test(m)) return 'Sessão expirada. Entre de novo.';
+    if (/gaiolas_tag_uid_key/.test(m)) return 'Esta tag já está vinculada a outra gaiola.';
+    if (/duplicate key/i.test(m)) return 'Esse registro já existe.';
+    if (/gaiolas_codigo_check/.test(m)) return 'Código inválido. Use o formato ART-0001.';
+    return m;
+  };
+  G.rpc = async (nome, args = {}) => {
+    if (!navigator.onLine) throw new Error(G.SEM_REDE);
+    let r;
+    try { r = await G.sb.rpc(nome, args); } catch (e) { throw new Error(G.msgErro(e)); }
+    if (r.error) throw new Error(G.msgErro(r.error));
+    return r.data;
+  };
+  // Leitura: G.q(G.sb.from('x').select('*'))
+  G.q = async (consulta) => {
+    let r;
+    try { r = await consulta; } catch (e) { throw new Error(G.msgErro(e)); }
+    if (r.error) throw new Error(G.msgErro(r.error));
+    return r.data;
+  };
+  G.funcao = async (nome, body) => {
+    if (!navigator.onLine) throw new Error(G.SEM_REDE);
+    const { data, error } = await G.sb.functions.invoke(nome, { body });
+    if (error) {
+      let m = error.message;
+      try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (_) {}
+      throw new Error(G.msgErro(m));
+    }
+    if (data && data.error) throw new Error(data.error);
+    return data;
+  };
+
+  // ------------------------------------------------------------------
+  // Celular pareado (token guardado no aparelho)
+  // ------------------------------------------------------------------
+  G.token = () => localStorage.getItem('gaiola_token');
+  G.dispositivo = () => { try { return JSON.parse(localStorage.getItem('gaiola_dispositivo') || 'null'); } catch (_) { return null; } };
+  G.salvarPareamento = ({ token, setor, apelido }) => {
+    localStorage.setItem('gaiola_token', token);
+    localStorage.setItem('gaiola_dispositivo', JSON.stringify({ setor, apelido, em: new Date().toISOString() }));
+  };
+  G.esquecerPareamento = () => { localStorage.removeItem('gaiola_token'); localStorage.removeItem('gaiola_dispositivo'); };
+
+  // ------------------------------------------------------------------
+  // Sessão: usuário + PIN
+  // ------------------------------------------------------------------
+  G.eu = null;
+  G.temPerfil = (eu, ...perfis) => !!eu && (eu.perfis.includes('admin') || perfis.some((p) => eu.perfis.includes(p)));
+
+  G.carregarEu = async () => {
+    const { data } = await G.sb.auth.getSession();
+    if (!data || !data.session) { G.eu = null; return null; }
+    try {
+      G.eu = await G.rpc('gaiola_eu');
+      return G.eu;
+    } catch (e) {
+      if (/bloqueado|sem cadastro|faça login|sessão expirada/i.test(e.message)) {
+        await G.sb.auth.signOut({ scope: 'local' });
+        G.eu = null;
+        sessionStorage.setItem('gaiola_msg_login', e.message);
+        return null;
+      }
+      throw e;
+    }
+  };
+
+  G.entrar = async (usuario, pin) => {
+    usuario = String(usuario || '').trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error('Digite o seu usuário.');
+    if (!/^\d{6}$/.test(pin)) throw new Error('O PIN tem 6 números.');
+    if (!navigator.onLine) throw new Error('Sem conexão. Verifique a internet.');
+    const { error } = await G.sb.auth.signInWithPassword({ email: `${usuario}@${G.DOMINIO_LOGIN}`, password: pin });
+    if (error) {
+      if (/invalid login|invalid credentials/i.test(error.message)) throw new Error('Usuário ou PIN incorreto.');
+      if (/banned/i.test(error.message)) throw new Error('Usuário bloqueado. Procure o administrador.');
+      throw new Error(G.msgErro(error));
+    }
+    const eu = await G.carregarEu();
+    if (!eu) throw new Error(sessionStorage.getItem('gaiola_msg_login') || 'Não foi possível entrar.');
+    sessionStorage.removeItem('gaiola_msg_login');
+    G.marcarUso(true);
+    return eu;
+  };
+
+  G.sair = async (msg) => {
+    try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
+    localStorage.removeItem('gaiola_ultimo_uso');
+    if (msg) sessionStorage.setItem('gaiola_msg_login', msg);
+    location.reload();
+  };
+
+  // Logout automático depois de X horas sem uso
+  let _ultimaMarca = 0;
+  G.marcarUso = (forcar) => {
+    const agora = Date.now();
+    if (!forcar && agora - _ultimaMarca < 30000) return;
+    _ultimaMarca = agora;
+    localStorage.setItem('gaiola_ultimo_uso', String(agora));
+  };
+  G.vigiarInatividade = async (horas) => {
+    if (!horas) return false;
+    const limite = horas * 3600 * 1000;
+    const checar = async () => {
+      if (!G.eu) return false;
+      const t = Number(localStorage.getItem('gaiola_ultimo_uso') || 0);
+      if (t && Date.now() - t > limite) {
+        await G.sair(`Sessão encerrada depois de ${horas} h sem uso. Entre de novo.`);
+        return true;
+      }
+      return false;
+    };
+    if (await checar()) return true;
+    G.marcarUso(true);
+    ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => G.marcarUso(), { passive: true }));
+    setInterval(checar, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checar(); });
+    return false;
+  };
+
+  // ------------------------------------------------------------------
+  // Tela de login (usuário + PIN de 6 números, teclado grande)
+  // ------------------------------------------------------------------
+  G.telaLogin = (alvo, { titulo = 'Gaiolas Tremps', subtitulo = 'Entre com seu usuário e PIN', aoEntrar, extra = '' } = {}) => {
+    const msg = sessionStorage.getItem('gaiola_msg_login');
+    sessionStorage.removeItem('gaiola_msg_login');
+    alvo.innerHTML = `
+      <div class="login">
+        <div class="login-marca">
+          <div class="logo">G</div>
+          <h1>${G.esc(titulo)}</h1>
+          <p class="muted">${G.esc(subtitulo)}</p>
+        </div>
+        ${extra}
+        <div class="card">
+          <div class="aviso erro ${msg ? '' : 'oculto'}" id="lg-erro" role="alert">${G.esc(msg || '')}</div>
+          <label class="campo" style="margin-top:${msg ? '12px' : '0'}">
+            <span>Usuário</span>
+            <input class="input" id="lg-usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+          </label>
+          <div class="campo">
+            <span>PIN</span>
+            <div class="pin-pontos" aria-live="polite" aria-label="PIN digitado">${'<span></span>'.repeat(6)}</div>
+            <div class="teclado">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="tecla" data-n="${n}">${n}</button>`).join('')}
+              <button type="button" class="tecla fraca" data-limpar>Limpar</button>
+              <button type="button" class="tecla" data-n="0">0</button>
+              <button type="button" class="tecla fraca" data-apagar aria-label="Apagar">⌫</button>
+            </div>
+          </div>
+          <button class="btn btn-primario btn-grande" id="lg-entrar" style="margin-top:16px">Entrar</button>
+        </div>
+      </div>`;
+    const usuario = G.$('#lg-usuario', alvo), erro = G.$('#lg-erro', alvo), btn = G.$('#lg-entrar', alvo);
+    const pontos = G.$$('.pin-pontos span', alvo);
+    let pin = '', ocupado = false;
+    const desenhar = () => pontos.forEach((p, i) => p.classList.toggle('cheio', i < pin.length));
+    const mostrarErro = (m) => { erro.textContent = m; erro.classList.remove('oculto'); usuario.parentElement.style.marginTop = '12px'; };
+    const enviar = async () => {
+      if (ocupado) return;
+      ocupado = true;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="carregando"></span> Entrando…';
+      try {
+        const eu = await G.entrar(usuario.value, pin);
+        aoEntrar && aoEntrar(eu);
+      } catch (e) {
+        mostrarErro(e.message);
+        G.vibrar([60, 60, 60]);
+        pin = '';
+        desenhar();
+      } finally {
+        ocupado = false;
+        btn.disabled = false;
+        btn.textContent = 'Entrar';
+      }
+    };
+    const digitar = (n) => {
+      if (pin.length >= 6) return;
+      pin += n;
+      desenhar();
+      if (pin.length === 6) enviar();
+    };
+    G.$$('.tecla', alvo).forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.n != null) digitar(b.dataset.n);
+        else if (b.hasAttribute('data-apagar')) { pin = pin.slice(0, -1); desenhar(); }
+        else { pin = ''; desenhar(); }
+      })
+    );
+    usuario.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); usuario.blur(); } });
+    const teclado = (e) => {
+      if (!alvo.isConnected || !G.$('#lg-usuario', alvo)) return document.removeEventListener('keydown', teclado);
+      if (document.activeElement === usuario) return;
+      if (/^\d$/.test(e.key)) digitar(e.key);
+      else if (e.key === 'Backspace') { pin = pin.slice(0, -1); desenhar(); }
+      else if (e.key === 'Enter') enviar();
+    };
+    document.addEventListener('keydown', teclado);
+    btn.addEventListener('click', enviar);
+    setTimeout(() => usuario.focus(), 50);
+  };
+
+  // ------------------------------------------------------------------
+  // Páginas e menu (cada perfil só vê o que pode)
+  // ------------------------------------------------------------------
+  G.PAGINAS = [
+    { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: false },
+    { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: false },
+    { arq: 'telao.html', nome: 'Telão', perfis: ['gerencia'], pronta: false },
+    { arq: 'admin.html', nome: 'Admin', perfis: [], pronta: true },
+  ];
+  G.podeVer = (eu, arq) => {
+    const p = G.PAGINAS.find((x) => x.arq === arq);
+    return !!p && G.temPerfil(eu, ...p.perfis);
+  };
+  G.paginasDe = (eu) => G.PAGINAS.filter((p) => p.pronta && G.temPerfil(eu, ...p.perfis));
+
+  G.cabecalho = (alvo, { titulo, subtitulo = '', pagina = '', menu = true, eu = G.eu } = {}) => {
+    const itens = menu && eu ? G.paginasDe(eu) : [];
+    alvo.innerHTML = `
+      <header class="topo">
+        <div class="topo-faixa"></div>
+        <div class="topo-linha">
+          <div class="topo-marca">
+            <div class="logo">G</div>
+            <div class="titulos"><div class="t1">${G.esc(titulo)}</div>${subtitulo ? `<div class="t2">${G.esc(subtitulo)}</div>` : ''}</div>
+          </div>
+          ${itens.length > 1 ? `<nav class="topo-menu">${itens.map((p) => `<a href="${p.arq}" class="${p.arq === pagina ? 'ativo' : ''}">${G.esc(p.nome)}</a>`).join('')}</nav>` : ''}
+          ${eu ? `<div class="topo-usuario">
+            <div class="nome">${G.esc(eu.nome)}<small>${eu.perfis.map((p) => G.PERFIS[p] || p).join(' · ')}</small></div>
+            <button class="btn btn-pequeno" data-sair>Trocar usuário</button>
+          </div>` : ''}
+        </div>
+      </header>`;
+    const b = G.$('[data-sair]', alvo);
+    if (b) b.addEventListener('click', () => G.sair());
+  };
+
+  // Página de PC/gerência: login + perfil. Retorna o usuário ou null (já desenhou a tela).
+  G.abrirPagina = async ({ arq, titulo, cabecalho, conteudo }) => {
+    let eu;
+    try { eu = await G.carregarEu(); } catch (e) {
+      conteudo.innerHTML = `<div class="pagina-estreita"><div class="aviso erro">${G.esc(e.message)}</div></div>`;
+      return null;
+    }
+    if (!eu) {
+      cabecalho.innerHTML = '';
+      G.telaLogin(conteudo, { titulo, aoEntrar: () => location.reload() });
+      return null;
+    }
+    if (await G.vigiarInatividade(G.HORAS_INATIVO_PESSOAL)) return null;
+    G.cabecalho(cabecalho, { titulo, pagina: arq, eu });
+    if (!G.podeVer(eu, arq)) {
+      const outras = G.paginasDe(eu);
+      conteudo.innerHTML = `<div class="pagina-estreita"><div class="card pilha">
+        <h2>Sem acesso a esta página</h2>
+        <p class="muted">Seu usuário (${eu.perfis.map((p) => G.PERFIS[p]).join(', ')}) não pode abrir esta tela.</p>
+        ${outras.length ? `<div class="linha">${outras.map((p) => `<a class="btn" href="${p.arq}">${G.esc(p.nome)}</a>`).join('')}</div>` : ''}
+      </div></div>`;
+      return null;
+    }
+    return eu;
+  };
+
+  // ------------------------------------------------------------------
+  // Avisos e modais
+  // ------------------------------------------------------------------
+  G.toast = (msg, tipo = '', ms = 3200) => {
+    let box = G.$('.toasts');
+    if (!box) { box = G.el('<div class="toasts" aria-live="polite"></div>'); document.body.appendChild(box); }
+    const t = G.el(`<div class="toast ${tipo}">${G.esc(msg)}</div>`);
+    box.appendChild(t);
+    setTimeout(() => t.remove(), ms);
+  };
+
+  let _modaisAbertos = 0;
+  // botoes: [{ texto, classe, acao: async (m) => {...; return false para não fechar} }]
+  G.modal = ({ titulo, corpo = '', botoes = [], largo = false, aoFechar } = {}) => {
+    const fundo = G.el(`
+      <div class="modal-fundo">
+        <div class="modal ${largo ? 'largo' : ''}" role="dialog" aria-modal="true">
+          <div class="modal-cab"><h2></h2><button class="btn btn-fantasma btn-pequeno" data-x aria-label="Fechar">✕</button></div>
+          <div class="modal-corpo"><div class="aviso erro oculto" data-erro role="alert" style="margin-bottom:12px"></div><div data-conteudo></div></div>
+          ${botoes.length ? '<div class="modal-rodape"></div>' : ''}
+        </div>
+      </div>`);
+    G.$('h2', fundo).textContent = titulo || '';
+    const conteudo = G.$('[data-conteudo]', fundo);
+    if (typeof corpo === 'string') conteudo.innerHTML = corpo; else if (corpo) conteudo.appendChild(corpo);
+    const caixaErro = G.$('[data-erro]', fundo);
+    let fechado = false;
+    const m = {
+      el: fundo,
+      corpo: conteudo,
+      erro(msg) {
+        caixaErro.textContent = msg || '';
+        caixaErro.classList.toggle('oculto', !msg);
+        if (msg) G.$('.modal-corpo', fundo).scrollTop = 0;
+      },
+      fechar() {
+        if (fechado) return;
+        fechado = true;
+        fundo.remove();
+        document.removeEventListener('keydown', esc);
+        _modaisAbertos--;
+        if (_modaisAbertos <= 0) { _modaisAbertos = 0; document.body.style.overflow = ''; }
+        aoFechar && aoFechar();
+      },
+    };
+    const rodape = G.$('.modal-rodape', fundo);
+    botoes.forEach((b) => {
+      const btn = G.el(`<button class="btn ${b.classe || ''}"></button>`);
+      btn.textContent = b.texto;
+      btn.addEventListener('click', async () => {
+        if (!b.acao) return m.fechar();
+        const txt = btn.textContent;
+        G.$$('button', rodape).forEach((x) => (x.disabled = true));
+        btn.innerHTML = '<span class="carregando"></span>';
+        m.erro('');
+        try {
+          const r = await b.acao(m);
+          if (r !== false) m.fechar();
+        } catch (e) {
+          m.erro(e.message);
+        } finally {
+          if (!fechado) { G.$$('button', rodape).forEach((x) => (x.disabled = false)); btn.textContent = txt; }
+        }
+      });
+      rodape.appendChild(btn);
+    });
+    // Fecha só quando o toque COMEÇA e TERMINA no fundo (não fecha ao arrastar de dentro do modal)
+    let inicioNoFundo = false;
+    fundo.addEventListener('pointerdown', (e) => { inicioNoFundo = e.target === fundo; });
+    fundo.addEventListener('click', (e) => { if (e.target === fundo && inicioNoFundo) m.fechar(); });
+    G.$('[data-x]', fundo).addEventListener('click', () => m.fechar());
+    const esc = (e) => { if (e.key === 'Escape' && fundo === G.$$('.modal-fundo').pop()) m.fechar(); };
+    document.addEventListener('keydown', esc);
+    document.body.appendChild(fundo);
+    _modaisAbertos++;
+    document.body.style.overflow = 'hidden';
+    return m;
+  };
+
+  G.confirmar = (texto, { titulo = 'Confirmar', ok = 'Confirmar', perigo = false } = {}) =>
+    new Promise((resolve) => {
+      let r = false;
+      G.modal({
+        titulo,
+        corpo: `<p>${G.esc(texto)}</p>`,
+        botoes: [
+          { texto: 'Voltar' },
+          { texto: ok, classe: perigo ? 'btn-perigo' : 'btn-primario', acao: () => { r = true; } },
+        ],
+        aoFechar: () => resolve(r),
+      });
+    });
+
+  // ------------------------------------------------------------------
+  // Gaiolas: códigos e links
+  // ------------------------------------------------------------------
+  G.urlGaiola = (cod) => `${G.SITE_URL}/?g=${encodeURIComponent(cod)}`;
+  G.urlAtivacao = (cod) => `${G.SITE_URL}/?ativar=${encodeURIComponent(cod)}`;
+  // Aceita "ART-0001", "art 1", "1", ou o link completo da tag.
+  G.codigoGaiola = (txt) => {
+    if (!txt) return null;
+    let t = String(txt).trim();
+    try { const u = new URL(t); t = u.searchParams.get('g') || ''; } catch (_) {}
+    const m = t.toUpperCase().replace(/\s+/g, '').match(/^(?:ART)?-?0*(\d{1,4})$/);
+    if (!m || Number(m[1]) === 0) return null;
+    return 'ART-' + m[1].padStart(4, '0');
+  };
+
+  // ------------------------------------------------------------------
+  // NFC (Web NFC — Chrome no Android)
+  // ------------------------------------------------------------------
+  G.nfcSuportado = () => 'NDEFReader' in window;
+  G.erroNFC = (e) => {
+    const n = e && e.name;
+    if (n === 'NotAllowedError') return new Error('Permita o uso do NFC para este site (toque no cadeado da barra de endereço).');
+    if (n === 'NotSupportedError') return new Error('NFC desligado ou indisponível. Ligue o NFC nas configurações do celular.');
+    if (n === 'AbortError') return null;
+    if (n === 'NetworkError') return new Error('A tag saiu de perto antes de terminar. Encoste de novo e segure parado.');
+    return new Error((e && e.message) || 'Erro no NFC.');
+  };
+  G.decodificarNDEF = (mensagem) => {
+    const out = [];
+    for (const r of mensagem.records) {
+      let txt = null;
+      try {
+        if (r.recordType === 'url' || r.recordType === 'absolute-url') txt = new TextDecoder().decode(r.data);
+        else if (r.recordType === 'text') txt = new TextDecoder(r.encoding || 'utf-8').decode(r.data);
+      } catch (_) {}
+      out.push({ tipo: r.recordType, texto: txt });
+    }
+    return out;
+  };
+  // Lê tags até chamar parar(). aoLer({ codigo, url, serial, registros, evento, leitor })
+  G.lerNFC = ({ aoLer, aoErro }) => {
+    const ctrl = new AbortController();
+    const leitor = new NDEFReader();
+    leitor
+      .scan({ signal: ctrl.signal })
+      .then(() => {
+        leitor.onreading = (ev) => {
+          const registros = G.decodificarNDEF(ev.message);
+          const url = (registros.find((r) => r.texto) || {}).texto || null;
+          aoLer && aoLer({ codigo: G.codigoGaiola(url), url, serial: ev.serialNumber || '', registros, evento: ev, leitor });
+        };
+        leitor.onreadingerror = () => aoErro && aoErro(new Error('Não consegui ler a tag. Encoste de novo e segure parado.'));
+      })
+      .catch((e) => { const er = G.erroNFC(e); if (er && aoErro) aoErro(er); });
+    return { parar: () => ctrl.abort(), leitor };
+  };
+
+  // ------------------------------------------------------------------
+  // QR code: gerar (SVG) e ler (câmera)
+  // ------------------------------------------------------------------
+  G.qrSVG = async (texto, ecl = 'M') => {
+    if (!window.qrcode) await G.carregarScript(G.LIB.qrcode);
+    const q = window.qrcode(0, ecl);
+    q.addData(texto);
+    q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  };
+  // Abre a câmera dentro de `alvo` e chama aoLer(texto) uma vez.
+  G.lerQR = async (alvo, aoLer) => {
+    let parado = false, stream = null, timer = null;
+    const parar = () => {
+      parado = true;
+      clearTimeout(timer);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não abre a câmera.');
+    alvo.innerHTML = '<div class="camera"><video playsinline muted></video></div>';
+    const video = G.$('video', alvo);
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (e) {
+      throw new Error(e && e.name === 'NotAllowedError' ? 'Permita o uso da câmera para ler o QR.' : 'Não consegui abrir a câmera.');
+    }
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    let detector = null;
+    if ('BarcodeDetector' in window) { try { detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (_) {} }
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const passo = async () => {
+      if (parado) return;
+      try {
+        let txt = null;
+        if (video.readyState >= 2) {
+          if (detector) {
+            try { const c = await detector.detect(video); if (c[0]) txt = c[0].rawValue; } catch (_) { detector = null; }
+          }
+          if (!detector && !txt) {
+            if (!window.jsQR) await G.carregarScript(G.LIB.jsqr);
+            const w = video.videoWidth, h = video.videoHeight;
+            if (w && h) {
+              const esc = Math.min(1, 640 / Math.max(w, h));
+              canvas.width = Math.round(w * esc); canvas.height = Math.round(h * esc);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const r = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+              if (r) txt = r.data;
+            }
+          }
+        }
+        if (txt && !parado) { parar(); aoLer(txt); return; }
+      } catch (_) {}
+      timer = setTimeout(passo, 180);
+    };
+    passo();
+    return { parar };
+  };
+
+  // ------------------------------------------------------------------
+  // Impressão de etiquetas de reserva (QR + código)
+  // ------------------------------------------------------------------
+  G.imprimirEtiquetas = async (codigos) => {
+    let area = G.$('#area-impressao');
+    if (!area) { area = G.el('<div id="area-impressao"></div>'); document.body.appendChild(area); }
+    const itens = [];
+    for (const c of codigos) {
+      const svg = await G.qrSVG(G.urlGaiola(c), 'Q');
+      itens.push(`<div class="etiqueta">${svg}<div><div class="cod">${G.esc(c)}</div><div class="sub">Tremps · Gaiola<br>Etiqueta de reserva<br>Aponte a câmera</div></div></div>`);
+    }
+    area.innerHTML = `<div class="etiquetas">${itens.join('')}</div>`;
+    document.body.classList.add('imprimindo');
+    const limpar = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', limpar); };
+    window.addEventListener('afterprint', limpar);
+    setTimeout(() => window.print(), 50);
+  };
+
+  // ------------------------------------------------------------------
+  // PWA
+  // ------------------------------------------------------------------
+  G.registrarSW = () => {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  };
+  G.registrarSW();
+})();
