@@ -73,6 +73,7 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 - **Recusa da Esmaltação → toca nos celulares da Produção.**
 - **Falta registrada pela Expedição (ou após corrigir quantidade) → toca nos celulares da Esmaltação.**
 - O alarme repete a cada 2 min (até 1 h) até alguém do setor tocar em **"Vi"**. Para sozinho se o problema for resolvido antes.
+- "Vi" só confirma que viu. **Para corrigir uma recusa, a Produção precisa bipar a gaiola** (tag NFC ou QR da etiqueta de reserva). Pela lista ou pelo alarme, o celular mostra o que está errado e pede a leitura. Digitar o número não libera.
 - Com o app aberto aparece uma tela vermelha com som. Com o celular bloqueado chega uma notificação: tocar nela abre a gaiola e já conta como "Vi".
 - Fica registrado quem viu e quando. Quem mandou vê na tela inicial ("Avisos que este setor mandou hoje"), no lote e no Histórico.
 

@@ -416,7 +416,7 @@
         <h1 id="alarme-titulo">${G.esc(al.gaiola || al.lote)}</h1>
         <p class="alarme-msg">${G.esc(al.mensagem)}</p>
         <p class="alarme-quando">${G.esc(G.haQuanto(al.criado_em))}${al.criado_por ? ' · ' + G.esc(al.criado_por) : ''}${extra}</p>
-        <button class="btn btn-grande alarme-abrir" data-abrir>Vi — abrir a gaiola</button>
+        <button class="btn btn-grande alarme-abrir" data-abrir>Vi — ver o que está errado</button>
         <button class="btn btn-grande alarme-vi" data-vi>Vi</button>
       </div>
     </div>`);
@@ -831,7 +831,7 @@
     C.tela = 'acao';
     switch (c.status) {
       case 'aguardando_jateamento': return telaLiberar(c);
-      case 'correcao_producao': return formCorrigir(c);
+      case 'correcao_producao': return formCorrigir(c, lidaNaMao);
       case 'correcao_quantidade': return formCorrigirQtd(c);
       case 'disponivel_esmaltacao': return telaEsmaltar(c, lidaNaMao);
       case 'pendente_justificativa': return formJustificar(c);
@@ -952,10 +952,26 @@
   }
 
   // ---------------- PRODUÇÃO: corrigir após recusa ----------------
-  function formCorrigir(c) {
-    alertaChegada();
+  // Correção da recusa: só com a gaiola lida na mão (tag NFC ou QR da etiqueta de reserva).
+  // Pela lista ou pelo alarme, mostra o que está errado e pede para bipar a gaiola.
+  function formCorrigir(c, lidaNaMao) {
     const rec = c.ultima_recusa || {};
     const recusados = new Set(rec.campos || []);
+    if (!lidaNaMao) {
+      const nomes = { cliente: 'Cliente', codigo_peca: 'Cód. / Peça', quantidade: 'Quantidade', quem_fez: 'Quem fez a gaiola', pre_inspecao_por: 'Pré-inspeção' };
+      montarAcao(c, c.gaiola, c.status, `
+        <div class="aviso erro"><strong>Recusada pela Esmaltação</strong>${rec.por ? ` — ${G.esc(rec.por)}, ${G.esc(G.haQuanto(rec.em))}` : ''}<br>
+          Motivo: ${G.esc(rec.motivo || '—')}</div>
+        <div class="card pilha">
+          <div class="titulo-secao" style="margin:0">O que está errado</div>
+          <dl class="dados">${[...recusados].map((k) => `<dt style="color:var(--vermelho)">${G.esc(nomes[k] || k)}</dt><dd>${G.esc(String(c[k] ?? '—'))}</dd>`).join('') || '<dt>—</dt><dd>—</dd>'}</dl>
+          <div class="aviso atencao"><strong>Vá até a gaiola ${G.esc(c.gaiola)} e bipe a tag</strong> para corrigir. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
+          <button class="btn btn-grande btn-primario" data-ler-tag>Bipar a gaiola ${G.esc(c.gaiola)}</button>
+        </div>`);
+      G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);
+      return;
+    }
+    alertaChegada();
     montarAcao(c, c.gaiola, c.status, `
       <div class="aviso erro"><strong>Recusada pela Esmaltação</strong>${rec.por ? ` — ${G.esc(rec.por)}, ${G.esc(G.haQuanto(rec.em))}` : ''}<br>
         Motivo: ${G.esc(rec.motivo || '—')}</div>
