@@ -234,8 +234,9 @@
       <button class="btn btn-bloco" data-qr>Ler QR da etiqueta de reserva</button>
     </div>`);
     const m = G.modal({ titulo: 'Ler gaiola', corpo, aoFechar: pararTudo });
-    const abrir = (cod, serial) => {
-      C.leitura = serial ? { codigo: cod, serial, em: Date.now() } : null;
+    // via: 'nfc' | 'qr' | 'digitado' — só NFC e QR provam que a gaiola está na mão
+    const abrir = (cod, via, serial) => {
+      C.leitura = { codigo: cod, via, serial: serial || '', em: Date.now() };
       pararTudo();
       m.fechar();
       G.vibrar(60);
@@ -245,7 +246,7 @@
       const st = G.$('[data-nfc-status]', corpo);
       nfc = G.lerNFC({
         aoLer: ({ codigo, serial }) => {
-          if (codigo) abrir(codigo, serial);
+          if (codigo) abrir(codigo, 'nfc', serial);
           else { st.textContent = 'Esta tag não tem código de gaiola.'; G.vibrar([60, 60, 60]); }
         },
         aoErro: (e) => { st.textContent = e.message; },
@@ -255,7 +256,7 @@
     const tentar = () => {
       const cod = G.codigoGaiola(input.value);
       if (!cod) return m.erro('Código inválido. Digite o número da gaiola (ex.: 12).');
-      abrir(cod);
+      abrir(cod, 'digitado');
     };
     G.$('[data-abrir]', corpo).addEventListener('click', tentar);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tentar(); });
@@ -264,7 +265,7 @@
       try {
         cam = await G.lerQR(G.$('[data-camera]', corpo), (txt) => {
           const cod = G.codigoGaiola(txt);
-          if (cod) abrir(cod); else m.erro('Esse QR não é de uma gaiola.');
+          if (cod) abrir(cod, 'qr'); else m.erro('Esse QR não é de uma gaiola.');
         });
       } catch (e) { m.erro(e.message); }
     });
@@ -274,7 +275,7 @@
   async function conferirTag(cod) {
     const l = C.leitura;
     C.leitura = null;
-    if (!l || l.codigo !== cod || !l.serial || Date.now() - l.em > 120000) return null;
+    if (!l || l.via !== 'nfc' || l.codigo !== cod || !l.serial || Date.now() - l.em > 120000) return null;
     try {
       const g = await G.q(G.sb.from('gaiolas').select('tag_uid').eq('codigo', cod).maybeSingle());
       if (g && g.tag_uid && g.tag_uid.toLowerCase() !== l.serial.toLowerCase()) {
@@ -497,9 +498,12 @@
         if (/não está pareado/i.test(e.message)) { G.esquecerPareamento(); aplicarSetor(); desenharCab(eu); }
         return telaVer(alvo, eu, e.message);
       }
+      // Lida na mão (NFC ou QR da etiqueta) nos últimos 2 min? Tocar na lista ou digitar não conta.
+      const l = C.leitura;
+      const lidaNaMao = !!(cod && l && l.codigo === cod && (l.via === 'nfc' || l.via === 'qr') && Date.now() - l.em < 120000);
       const problemaTag = cod ? await conferirTag(cod) : null;
       if (problemaTag) { G.vibrar([300, 100, 300]); G.bipe('erro'); return telaVer(alvo, eu, problemaTag); }
-      if (ler.pode_agir) return telaAcao(ler, eu);
+      if (ler.pode_agir) return telaAcao(ler, eu, lidaNaMao);
       return telaVer(alvo, eu, null, ler);
     }
     return telaVer(alvo, eu);
@@ -646,7 +650,7 @@
   // =================================================================
   // Telas de AÇÃO
   // =================================================================
-  function telaAcao(ler, eu) {
+  function telaAcao(ler, eu, lidaNaMao) {
     if (ler.status === 'vazia') return formAbrir(ler.gaiola, eu);
     const c = ler.ciclo;
     C.tela = 'acao';
@@ -654,7 +658,7 @@
       case 'aguardando_jateamento': return telaLiberar(c);
       case 'correcao_producao': return formCorrigir(c);
       case 'correcao_quantidade': return formCorrigirQtd(c);
-      case 'disponivel_esmaltacao': return telaEsmaltar(c);
+      case 'disponivel_esmaltacao': return telaEsmaltar(c, lidaNaMao);
       case 'pendente_justificativa': return formJustificar(c);
       case 'em_esmaltacao':
       case 'aguardando_embalagem': return telaExpedicao(c);
@@ -844,7 +848,20 @@
   }
 
   // ---------------- ESMALTAÇÃO: iniciar ou recusar ----------------
-  function telaEsmaltar(c) {
+  // Só com a gaiola lida na mão (tag NFC ou QR da etiqueta de reserva).
+  function telaEsmaltar(c, lidaNaMao) {
+    if (!lidaNaMao) {
+      montarAcao(c, c.gaiola, c.status, `
+        <div class="card pilha">
+          <dl class="dados" style="font-size:1.05rem">
+            <dt>Cliente</dt><dd>${G.esc(c.cliente)}</dd><dt>Peça</dt><dd>${G.esc(c.codigo_peca)}</dd><dt>Quantidade</dt><dd>${G.fmtNum(c.quantidade)}</dd>
+          </dl>
+          <div class="aviso atencao"><strong>Leia a tag da gaiola ${G.esc(c.gaiola)}</strong> para iniciar ou recusar. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
+          <button class="btn btn-grande btn-esmaltar" data-ler-tag>Ler a tag</button>
+        </div>`);
+      G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);
+      return;
+    }
     montarAcao(c, c.gaiola, c.status, `
       <div class="card pilha" data-form>
         <dl class="dados" style="font-size:1.05rem">
@@ -875,7 +892,7 @@
       </div>`);
     const f = G.$('[data-form]', app);
     G.$('[data-voltar]', app).replaceWith(G.el('<button class="btn btn-fantasma btn-bloco" data-voltar2>Voltar</button>'));
-    G.$('[data-voltar2]', app).addEventListener('click', () => telaEsmaltar(c));
+    G.$('[data-voltar2]', app).addEventListener('click', () => telaEsmaltar(c, true));
     const b = G.$('[data-enviar]', f);
     b.addEventListener('click', () => executar(b, () => {
       const campos = G.$$('.campos-recusa input:checked', f).map((i) => i.value);

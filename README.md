@@ -54,7 +54,7 @@ Tag perdida ou danificada: **Situação**. **Etiqueta** imprime o QR de reserva 
 A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correções, faltas e "a mais" aparecem primeiro, em vermelho, com vibração e som.
 **Ler gaiola** abre a etapa da vez. Se a gaiola estiver em outro setor, o celular só mostra os dados.
 - **Produção:** apontar (tocar em ESMALTAR ou JATEAR registra), liberar depois do jateamento, corrigir uma recusa e corrigir uma quantidade que chegou a mais.
-- **Esmaltação:** iniciar, recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
+- **Esmaltação:** iniciar e recusar **só com a gaiola lida na mão** (tag NFC ou QR da etiqueta de reserva; tocar na lista ou digitar o número não libera), recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
 - **Expedição:** "Recebi" (opcional) e registrar: confere a etiqueta, embalagens × capacidade, sobra do estoque e sobra que não coube. O resumo mostra antes se vai dar FALTA, A MAIS ou se confere.
 
 Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso só aparece com a resposta do banco.
