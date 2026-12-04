@@ -545,7 +545,8 @@
   G.PAGINAS = [
     { arq: 'gerencia.html', nome: 'Painel', perfis: ['gerencia', 'pcp'], pronta: true },
     { arq: 'folha.html', nome: 'Folha do dia', perfis: ['pcp', 'gerencia'], pronta: true },
-    { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: true },
+    // Programação fora do menu por enquanto (04/12/2026: "no momento não vamos usar"). Voltar = pronta: true.
+    { arq: 'pcp.html', nome: 'Programação', perfis: ['pcp', 'gerencia'], pronta: false },
     { arq: 'historico.html', nome: 'Histórico', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'perdas.html', nome: 'Perdas', perfis: ['pcp', 'gerencia'], pronta: true },
     { arq: 'relatorios.html', nome: 'Relatórios', perfis: ['pcp', 'gerencia'], pronta: true },

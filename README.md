@@ -16,8 +16,8 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 | `/admin.html` | Admin | Usuários, celulares, tags, cadastros, alertas, estoque de sobras e cancelamento de lotes |
 | `/gerencia.html` | Gerência e PCP | Painel geral: relógio, números do dia, funil. Numa TV fixa use `/gerencia.html?tv=1` (não sai por inatividade) |
 | `/telao.html` | TV da Expedição (usuário Gerência) | Alterna "ao vivo" e "histórico do dia" a cada `telao_troca_segundos`. Nunca sai sozinho; para trocar de usuário, toque duas vezes no relógio |
-| `/folha.html` | PCP (Gerência só vê) | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
-| `/pcp.html` | PCP (Gerência só vê) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado |
+| `/folha.html` | PCP e Gerência veem; **só o Admin fecha** | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
+| `/pcp.html` | (fora do menu por enquanto) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado. Para voltar: `pronta: true` em `G.PAGINAS` (`shared.js`) |
 | `/historico.html?g=ART-0001` ou `?ciclo=…` | PCP e Gerência | Tudo de uma gaiola ou lote: original × final, números, tempos, foto da etiqueta azul, erros, justificativas, estoque e linha do tempo com o celular de cada ação |
 | `/perdas.html` | PCP e Gerência | Perda real por motivo/peça/cliente, erros de etiqueta (quem errou, deixou passar, achou e corrigiu), correções de "a mais" e pendências agora |
 | `/relatorios.html` | PCP e Gerência | Período com comparação ao anterior, produção e tendência, ranking de peças, perdas e retrabalho, lead time, programado × realizado, sobras paradas, busca de peça, PDF e Excel |
@@ -72,7 +72,7 @@ Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso
 Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser registrado com ela.
 
 ## Folha do PCP e programação
-- **Folha do dia:** montada sozinha com os lotes do dia (cancelados ficam de fora). O botão **Fechar a folha** grava a versão oficial. Depois disso, qualquer mudança num lote daquele dia exige justificativa e aparece embaixo da folha. **Imprimir / PDF** usa o layout oficial (A4 deitado).
+- **Folha do dia:** montada sozinha com os lotes do dia (cancelados ficam de fora). O botão **Fechar a folha** (só o Admin vê; o banco também só aceita do Admin, `sql/folha_so_admin.sql`) grava a versão oficial. Depois disso, qualquer mudança num lote daquele dia exige justificativa e aparece embaixo da folha. **Imprimir / PDF** usa o layout oficial (A4 deitado).
   O layout fica no bloco `FOLHA` no topo de `folha.html` (código do documento, revisão, colunas e assinaturas): é só ajustar quando chegar a foto do modelo de papel.
 - **Programação:** escolha o dia (padrão: amanhã), monte a fila (arraste ou use ↑ ↓, ou o "+ Programar" das peças no pátio) e salve. Cada salvamento é uma nova versão e as anteriores ficam guardadas. A Esmaltação vê a fila do dia no celular. "Realizado" conta as gaiolas que **iniciaram a esmaltação** naquele dia.
 

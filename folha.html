@@ -106,7 +106,7 @@
     const app = G.$('#app');
     const eu = await G.abrirPagina({ arq: 'folha.html', titulo: 'Folha do dia', cabecalho: G.$('#cab'), conteudo: app });
     if (!eu) return;
-    const podeFechar = G.temPerfil(eu, 'pcp');
+    const podeFechar = (eu.perfis || []).includes('admin');   // só o Admin fecha a folha (04/12/2026)
 
     const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
     const hoje = G.hojeSP();
@@ -295,7 +295,7 @@
     }
 
     // ----------------------------------------------------------------
-    // Fechar a folha (PCP / admin)
+    // Fechar a folha (só Admin)
     // ----------------------------------------------------------------
     function fecharFolha() {
       if (!ultimo || ultimo.folha) return;
