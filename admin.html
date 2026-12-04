@@ -9,6 +9,10 @@
   <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
   <link rel="stylesheet" href="shared.css">
   <style>
+    .ao-vivo { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      font-size: .78rem; color: var(--muted); padding: 0 4px; }
+    .ao-vivo i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
+    .ao-vivo.ok i { background: var(--marca-forte); box-shadow: 0 0 0 3px rgba(0, 184, 98, .2); }
     .resumo { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .resumo .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 8px 14px; min-width: 110px; }
     .resumo .item b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
@@ -60,7 +64,8 @@
     ];
 
     app.innerHTML = `
-      <nav class="abas" role="tablist">${ABAS.map((a) => `<button class="aba" role="tab" data-aba="${a.id}">${a.nome}</button>`).join('')}</nav>
+      <nav class="abas" role="tablist">${ABAS.map((a) => `<button class="aba" role="tab" data-aba="${a.id}">${a.nome}</button>`).join('')}
+        <span class="ao-vivo" data-ao-vivo title="Tags e Lotes se atualizam sozinhos"><i></i><span>conectando…</span></span></nav>
       ${ABAS.map((a) => `<section data-secao="${a.id}" class="oculto"></section>`).join('')}`;
 
     const carregadas = {};
@@ -1108,19 +1113,29 @@
     }
 
     // Ao vivo: lote ou gaiola mudou -> atualiza as abas abertas (espera fechar janela aberta).
-    let timerRT = null;
+    // Indicador no canto das abas: verde = conectado; mostra a hora da última atualização.
+    const vivo = G.$('[data-ao-vivo]', app);
+    const marcarVivo = (ok, txt) => { vivo.classList.toggle('ok', ok); G.$('span', vivo).textContent = txt; };
+    const hora = () => new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    let timerRT = null, conectado = false;
     const atualizarAbas = () => {
       clearTimeout(timerRT);
       timerRT = setTimeout(async () => {
         if (G.$('.modal-fundo')) return atualizarAbas();
         for (const f of Object.values(ATUALIZAR)) { try { await f(); } catch (_) {} }
+        marcarVivo(conectado, (conectado ? 'ao vivo · ' : 'atualizado ') + hora());
       }, 500);
     };
     G.sb.channel('gaiolas-admin')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, atualizarAbas)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiolas' }, atualizarAbas)
-      .subscribe();
+      .subscribe((st) => {
+        conectado = st === 'SUBSCRIBED';
+        marcarVivo(conectado, conectado ? 'ao vivo · ' + hora() : 'reconectando…');
+      });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarAbas(); });
+    // Rede de segurança caso o ao vivo caia sem avisar: confere a cada 30 s com a página aberta.
+    setInterval(() => { if (!document.hidden) atualizarAbas(); }, 30000);
 
     mostrarAba(location.hash.slice(1));
   })();

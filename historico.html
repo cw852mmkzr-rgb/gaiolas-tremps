@@ -294,6 +294,7 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'gaiola_eventos' }, aoVivo)
       .subscribe();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) aoVivo(); });
+    setInterval(() => { if (!document.hidden) aoVivo(); }, 30000);   // caso o ao vivo caia sem avisar
 
     rota();
   })();
