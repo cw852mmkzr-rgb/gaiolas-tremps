@@ -115,9 +115,9 @@
     };
 
     // ----------------------------------------------------------------
-    async function rota() {
+    async function rota(aoVivo) {
       const p = new URLSearchParams(location.search);
-      conteudo.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
+      if (!aoVivo) conteudo.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
       try {
         if (p.get('ciclo')) return await telaLote(p.get('ciclo'));
         if (p.get('g')) return await telaGaiola(G.codigoGaiola(p.get('g')) || p.get('g'));
@@ -282,6 +282,18 @@
         } catch (_) { fb.innerHTML = '<p class="muted">Não consegui abrir a foto.</p>'; }
       }
     }
+
+    // Ao vivo: lote mudou (nova etapa, correção...) -> redesenha sem piscar e sem perder a rolagem.
+    let timerRT = null;
+    const aoVivo = () => {
+      clearTimeout(timerRT);
+      timerRT = setTimeout(async () => { const y = window.scrollY; await rota(true); window.scrollTo(0, y); }, 600);
+    };
+    G.sb.channel('gaiolas-historico')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, aoVivo)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'gaiola_eventos' }, aoVivo)
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) aoVivo(); });
 
     rota();
   })();

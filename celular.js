@@ -91,6 +91,7 @@
 
   async function rota() {
     C.tela = '';
+    C.aoMudar = null;
     pararNfcTrava();
     G.$$('.modal-fundo').forEach((m) => m.remove());
     document.body.style.overflow = '';
@@ -122,6 +123,7 @@
     desenharCab(eu);
     window.scrollTo(0, 0);
     if (eu && G.token()) iniciarAlarmes();
+    if (eu) ligarRealtime();   // mudanças chegam ao vivo em qualquer tela, não só no início
 
     // Abriu pela notificação do alarme: conta como "Vi"
     if (p.get('alarme')) {
@@ -776,7 +778,7 @@
   function ligarRealtime() {
     const agendar = () => {
       clearTimeout(C.timerRT);
-      C.timerRT = setTimeout(carregarPendencias, 400);
+      C.timerRT = setTimeout(() => { carregarPendencias(); if (C.aoMudar) C.aoMudar(); }, 400);
     };
     if (!C.canal) {
       C.canal = G.sb.channel('gaiolas-celular')
@@ -788,7 +790,7 @@
     // Segurança caso o Realtime caia: confere a cada minuto. E atualiza o "há X min".
     clearInterval(C.timerPoll);
     clearInterval(C.timerTick);
-    C.timerPoll = setInterval(() => { if (!document.hidden) carregarPendencias(); }, 60000);
+    C.timerPoll = setInterval(() => { if (!document.hidden) { carregarPendencias(); if (C.aoMudar) C.aoMudar(); } }, 60000);
     C.timerTick = setInterval(desenharPendencias, 30000);
   }
 
@@ -801,6 +803,7 @@
     if (gaiola && !cod) return telaMensagem({ titulo: 'Código inválido', texto: `"${gaiola}" não é um código de gaiola.`, botoes: voltar });
     if (!cod && !/^[0-9a-f-]{36}$/i.test(ciclo || '')) return telaMensagem({ titulo: 'Lote inválido', texto: 'Link de lote inválido.', botoes: voltar });
     const alvo = cod ? { p_gaiola: cod } : { p_ciclo: ciclo };
+    const leituraAntes = C.leitura;
 
     if (eu && G.token()) {
       let ler;
@@ -816,9 +819,27 @@
       const problemaTag = cod ? await conferirTag(cod) : null;
       if (problemaTag) { G.vibrar([300, 100, 300]); G.bipe('erro'); return telaVer(alvo, eu, problemaTag); }
       if (ler.pode_agir) return telaAcao(ler, eu, lidaNaMao);
-      return telaVer(alvo, eu, null, ler);
+      await telaVer(alvo, eu, null, ler);
+      vigiarTela(() => { C.leitura = leituraAntes; return telaLote({ gaiola, ciclo }, eu); });
+      return;
     }
-    return telaVer(alvo, eu);
+    await telaVer(alvo, eu);
+    vigiarTela(() => telaLote({ gaiola, ciclo }, eu));
+  }
+
+  // Tela só de ver (gaiola em outro setor, ou aguardando): quando o lote muda no banco,
+  // redesenha sozinha. Se agora for a vez deste celular, já vira a tela da etapa.
+  // Formulário aberto NÃO é redesenhado (apagaria o que a pessoa digitou).
+  function vigiarTela(redesenhar) {
+    const marca = (C.marcaTela = (C.marcaTela || 0) + 1);
+    C.tela = 'ver';
+    C.aoMudar = async () => {
+      if (C.tela !== 'ver' || C.marcaTela !== marca || G.$('.modal-fundo')) return;
+      const y = window.scrollY;
+      C.aoMudar = null;
+      await redesenhar();
+      if (C.tela === 'ver') window.scrollTo(0, y);
+    };
   }
 
   // ---------------- Visualização (sem botões de ação) ----------------

@@ -64,6 +64,9 @@
       ${ABAS.map((a) => `<section data-secao="${a.id}" class="oculto"></section>`).join('')}`;
 
     const carregadas = {};
+    // Abas que se atualizam sozinhas quando um lote/gaiola muda (Realtime). Cada aba registra
+    // aqui uma função que recarrega os dados SEM perder busca, filtro e seleção.
+    const ATUALIZAR = {};
     async function mostrarAba(id) {
       if (!ABAS.find((a) => a.id === id)) id = 'usuarios';
       G.$$('.aba', app).forEach((b) => b.classList.toggle('ativa', b.dataset.aba === id));
@@ -443,6 +446,7 @@
         btnImp.textContent = sel.size ? `Imprimir QR codes (${sel.size})` : 'Imprimir QR codes';
       };
       const recarregar = async () => { await carregarGaiolas(); desenhar(); };
+      ATUALIZAR.tags = recarregar;
       busca.addEventListener('input', desenhar);
       filtro.addEventListener('change', desenhar);
       G.$('[data-todas]', sec).addEventListener('change', (e) => {
@@ -1058,9 +1062,10 @@
     // LOTES (cancelar antes da Expedição)
     // =================================================================
     async function abaLotes(sec) {
-      const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
+      const buscarLotes = () => G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
         .in('status', ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem'])
         .order('aberto_em', { ascending: false }));
+      let cs = await buscarLotes();
       sec.innerHTML = `
         <div class="barra"><input class="input" type="search" placeholder="Buscar lote, gaiola, peça ou cliente" data-busca>
           <span class="muted pequeno" style="flex:1">Só dá para cancelar antes da Expedição registrar. O lote fica no histórico como Cancelado, com o motivo, e a tag fica disponível.</span></div>
@@ -1078,6 +1083,7 @@
       };
       busca.addEventListener('input', desenhar);
       desenhar();
+      ATUALIZAR.lotes = async () => { cs = await buscarLotes(); desenhar(); };
       sec.onclick = (e) => {
         const b = e.target.closest('[data-cancelar]');
         if (!b) return;
@@ -1100,6 +1106,21 @@
         });
       };
     }
+
+    // Ao vivo: lote ou gaiola mudou -> atualiza as abas abertas (espera fechar janela aberta).
+    let timerRT = null;
+    const atualizarAbas = () => {
+      clearTimeout(timerRT);
+      timerRT = setTimeout(async () => {
+        if (G.$('.modal-fundo')) return atualizarAbas();
+        for (const f of Object.values(ATUALIZAR)) { try { await f(); } catch (_) {} }
+      }, 500);
+    };
+    G.sb.channel('gaiolas-admin')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, atualizarAbas)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiolas' }, atualizarAbas)
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarAbas(); });
 
     mostrarAba(location.hash.slice(1));
   })();
