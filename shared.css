@@ -383,7 +383,7 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 
 /* Teclado numérico grande: só em tela de toque (no PC digita no teclado) */
 .teclado { display: none; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-@media (pointer: coarse) { .teclado { display: grid; } }
+/* (teclado da tela desligado: o celular usa o teclado numérico dele) */
 .tecla {
   appearance: none; border: 0; background: #fff; border-radius: 14px;
   font: inherit; font-size: 1.55rem; font-weight: 700; color: #0a0d12; font-variant-numeric: tabular-nums;

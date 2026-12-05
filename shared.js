@@ -439,7 +439,8 @@
   G.telaLogin = (alvo, { titulo = '', subtitulo = 'Use seu usuário e o PIN de 6 números.', aoEntrar, extra = '', rodape = '' } = {}) => {
     const msg = sessionStorage.getItem('gaiola_msg_login');
     sessionStorage.removeItem('gaiola_msg_login');
-    const toque = window.matchMedia('(pointer: coarse)').matches; // celular: teclado grande na tela
+    // Teclado numérico da tela tirado (pedido 04/12): no celular aparece o teclado numérico do próprio aparelho.
+    const toque = false;
     const rotuloBtn = `Entrar ${ICONE.seta}`;
     alvo.innerHTML = `
       <div class="login-tela">
