@@ -204,7 +204,7 @@
     const d = voltarSetor ? G.dispositivo() : null;
     app.innerHTML = `<div class="menu-ini">
       ${d ? `<div class="faixa-voltar-setor"><span>Este celular é <strong>${G.esc(d.apelido)}</strong> (${G.esc(G.setorNome(d.setor))})</span>
-        <button type="button" class="btn btn-primario" data-voltar-setor>Voltar para a tela do setor</button></div>` : ''}
+        <button type="button" class="btn btn-primario" data-voltar-setor>◀ Voltar para a tela do setor (NFC)</button></div>` : ''}
       <header class="menu-ini-topo">
         <p class="menu-ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
         <h1>${saudacao}, ${G.esc(String(eu.nome || '').split(' ')[0])}</h1>
@@ -304,7 +304,11 @@
 
   function telaEntrar() {
     const d = G.dispositivo();
-    cab.innerHTML = ''; // o login já mostra a marca; sem cabeçalho repetido em cima
+    // o login já mostra a marca; sem cabeçalho repetido em cima. No modo pessoal do celular do setor,
+    // o topo vira um botão grande para voltar à tela do setor (NFC).
+    cab.innerHTML = d && modoPessoal()
+      ? `<div class="barra-voltar-setor"><button type="button" class="btn" data-voltar-setor>◀ Voltar para a tela do setor (NFC)</button></div>`
+      : '';
     G.telaLogin(app, {
       titulo: d ? d.apelido : '',
       subtitulo: d ? `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.` : 'Use seu usuário e o PIN de 6 números.',
@@ -315,7 +319,7 @@
         rota();
       },
       rodape: d
-        ? (modoPessoal() ? '<button type="button" class="login-parear" data-voltar-setor>Cancelar — voltar para a tela do setor</button>' : '')
+        ? ''
         : '<button type="button" class="login-parear" data-parear>Celular ou computador de setor? Parear este aparelho</button>',
     });
     const bp = G.$('[data-parear]', app);
