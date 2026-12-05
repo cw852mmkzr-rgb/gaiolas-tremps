@@ -96,12 +96,14 @@
     // =================================================================
     async function carregarUsuarios() {
       // Contas internas dos celulares pareados (cel-…) não aparecem aqui: são geridas em Celulares.
-      const [us, cargos] = await Promise.all([
+      const [us, cargos, exc] = await Promise.all([
         G.q(G.sb.from('gaiola_usuarios').select('*').order('nome')),
         G.q(G.sb.from('gaiola_usuario_cargo').select('usuario_id, cargo')),
+        G.q(G.sb.from('gaiola_usuarios_excluidos').select('usuario_id')),
       ]);
       const cargoDe = new Map(cargos.map((c) => [c.usuario_id, c.cargo]));
-      D.usuarios = us.filter((u) => !/^cel-/.test(u.usuario)).map((u) => ({ ...u, cargo: cargoDe.get(u.id) || '' }));
+      const fora = new Set(exc.map((e) => e.usuario_id));   // excluídos com histórico: somem da lista
+      D.usuarios = us.filter((u) => !/^cel-/.test(u.usuario) && !fora.has(u.id)).map((u) => ({ ...u, cargo: cargoDe.get(u.id) || '' }));
     }
     async function abaUsuarios(sec) {
       await carregarUsuarios();
@@ -127,7 +129,7 @@
             <td><div class="linha" style="gap:4px">${u.perfis.map(seloPerfil).join('')}</div></td>
             <td>${u.ativo ? '<span class="selo ok">Ativo</span>' : '<span class="selo vermelho">Bloqueado</span>'}</td>
             <td>${u.ultimo_acesso ? `${G.haQuanto(u.ultimo_acesso)}<span class="sub">${G.fmtDataHora(u.ultimo_acesso)}</span>` : '<span class="muted">nunca</span>'}</td>
-            <td class="acoes"><button class="btn btn-pequeno" data-editar="${u.id}">Editar</button></td>
+            <td class="acoes"><button class="btn btn-pequeno" data-editar="${u.id}">Editar</button>${u.id === eu.id ? '' : ` <button class="btn btn-pequeno btn-contorno-perigo" data-excluir-usuario="${u.id}">Excluir</button>`}</td>
           </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum usuário.</td></tr>';
       };
       busca.addEventListener('input', desenhar);
@@ -135,8 +137,34 @@
       sec.addEventListener('click', (e) => {
         const b = e.target.closest('[data-editar]');
         if (b) formUsuario(D.usuarios.find((u) => u.id === b.dataset.editar), desenhar);
+        const x = e.target.closest('[data-excluir-usuario]');
+        if (x) excluirUsuario(D.usuarios.find((u) => u.id === x.dataset.excluirUsuario), desenhar);
       });
       desenhar();
+    }
+
+    // Excluir usuário (só Admin; o banco também confere). Sem histórico: apagado de vez.
+    // Com histórico: bloqueado, login recusado e some da lista; o nome segue no histórico.
+    function excluirUsuario(u, redesenhar) {
+      G.modal({
+        titulo: 'Excluir ' + u.nome,
+        corpo: `<div class="pilha">
+          <p><strong>${G.esc(u.nome)}</strong> <span class="mono muted">(${G.esc(u.usuario)})</span>${u.cargo ? ' · ' + G.esc(u.cargo) : ''}</p>
+          <div class="aviso atencao">O usuário <strong>não consegue mais entrar</strong> e sai desta lista.
+            Se ele já registrou alguma coisa, o nome continua no histórico (nada do histórico é apagado).
+            Para voltar a usar, crie o usuário de novo.</div>
+          <label class="campo"><span>Motivo (opcional)</span><input class="input" data-motivo maxlength="120" placeholder="Ex.: usuário duplicado, saiu da empresa"></label>
+        </div>`,
+        botoes: [
+          { texto: 'Cancelar' },
+          { texto: 'Excluir', classe: 'btn-perigo', acao: async (m) => {
+            const r = await G.rpc('gaiola_excluir_usuario', { p_id: u.id, p_motivo: G.$('[data-motivo]', m.el).value.trim() || null });
+            await carregarUsuarios();
+            redesenhar();
+            G.toast(r && r.apagado ? `"${u.nome}" foi apagado.` : `"${u.nome}" foi excluído (o histórico dele continua).`, 'ok', 5000);
+          } },
+        ],
+      });
     }
 
     const pinAleatorio = () => {

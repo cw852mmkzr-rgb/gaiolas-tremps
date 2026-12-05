@@ -38,6 +38,7 @@ Admin → **Usuários** → **+ Novo usuário**: login, nome, PIN (o botão *Ger
 
 O PIN aparece uma vez, para entregar à pessoa. Para trocar o PIN ou bloquear: **Editar**.
 Usuário bloqueado não entra mais. Nada é apagado.
+**Excluir** (só Admin): quem nunca registrou nada é apagado de vez; quem já registrou é bloqueado (login recusado) e some da lista, com o nome mantido no histórico. Não exclui a si mesmo nem o último admin (`gaiola_excluir_usuario`, `sql/excluir_usuario.sql`).
 
 ## Parear um celular
 O celular pareado **não pede usuário nem PIN**: ao ler a tag ou o QR, já abre a etapa do setor.
