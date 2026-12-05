@@ -324,7 +324,7 @@
             <td>${G.esc(d.ultimo_usuario_nome || '—')}</td>
             <td class="acoes">
               <button class="btn btn-pequeno" data-quem="${d.id}">Quem usou</button>
-              ${d.ativo ? `<button class="btn btn-pequeno btn-perigo" data-bloquear="${d.id}">Bloquear</button>` : `<button class="btn btn-pequeno" data-desbloquear="${d.id}">Desbloquear</button>`}
+              ${d.ativo ? `<button class="btn btn-pequeno btn-contorno-perigo" data-bloquear="${d.id}">Bloquear</button>` : `<button class="btn btn-pequeno" data-desbloquear="${d.id}">Desbloquear</button>`}
               <button class="btn btn-pequeno btn-contorno-perigo" data-excluir="${d.id}" title="Excluir este aparelho">Excluir</button>
             </td>
           </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum celular pareado ainda.</td></tr>';
@@ -1174,7 +1174,7 @@
           <td class="mono"><strong>${G.esc(c.codigo)}</strong>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</td>
           <td>${G.fmtDataHora(c.aberto_em)}<span class="sub">${G.esc(c.producao_por || c.esmaltacao_por || '')}</span></td>
           <td>${G.esc(c.cliente)}</td><td>${G.esc(c.codigo_peca)}</td><td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td>
-          <td class="acoes"><a class="btn btn-pequeno" href="historico.html?ciclo=${c.id}">Histórico</a> <button class="btn btn-pequeno btn-perigo" data-cancelar="${c.id}">Cancelar</button></td></tr>`).join('')
+          <td class="acoes"><a class="btn btn-pequeno" href="historico.html?ciclo=${c.id}">Histórico</a> <button class="btn btn-pequeno btn-contorno-perigo" data-cancelar="${c.id}">Cancelar</button></td></tr>`).join('')
           : `<tr><td colspan="7" class="vazio">${cs.length ? 'Nada encontrado.' : 'Nenhum lote aberto antes da Expedição.'}</td></tr>`;
       };
       busca.addEventListener('input', desenhar);

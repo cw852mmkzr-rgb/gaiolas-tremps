@@ -1,6 +1,9 @@
 /* =====================================================================
    Gaiolas NFC — Tremps · estilos comuns
+   Visual "claro editorial" (escolhido em 05/12/2026): fonte Outfit, fundo claro
+   levemente quente, cinzas da mesma família, verde da Tremps só nos destaques.
    ===================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
 :root {
   --producao: #1d4ed8;   --producao-claro: #dbeafe;
   --jateamento: #6b7280; --jateamento-claro: #e5e7eb;
@@ -11,30 +14,30 @@
 
   /* Marca Tremps: verde #00e87a sobre quase-preto (o mesmo do site da Tremps) */
   --marca: #00e87a;          /* verde Tremps (fundo de botão, destaque) */
-  --marca-forte: #00b862;    /* bordas e anéis de foco visíveis no branco */
-  --marca-escura: #047a42;   /* texto verde sobre fundo claro */
-  --marca-tinta: #03140b;    /* texto em cima do verde */
-  --marca-claro: #dcfce9;
+  --marca-forte: #0f7a43;    /* verde de destaque no claro (botões, foco, item ativo) */
+  --marca-escura: #0b5f34;   /* texto verde sobre fundo claro */
+  --marca-tinta: #03140b;    /* texto em cima do verde neon */
+  --marca-claro: #e3f1e7;
   --marca-fundo: #0a0d12;    /* fundo escuro da Tremps */
 
-  --ink: #0f172a;
-  --ink-2: #334155;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --line-2: #cbd5e1;
-  --bg: #f3f6f4;
-  --card: #ffffff;
+  --ink: #1a1d1a;
+  --ink-2: #3d413b;
+  --muted: #6b6e66;
+  --line: #e4e2da;
+  --line-2: #d3d0c6;
+  --bg: #f6f5f1;
+  --card: #fffefb;
   --foco: var(--marca-forte);
 
-  --raio: 12px;
-  --raio-sm: 8px;
-  --sombra: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .08);
-  --sombra-alta: 0 10px 30px rgba(15, 23, 42, .18);
-  --fonte: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  /* sem setor (PC, PCP, gerência, admin): verde da Tremps */
-  --setor: var(--marca);
+  --raio: 14px;
+  --raio-sm: 10px;
+  --sombra: 0 1px 2px rgba(40, 36, 24, .05);
+  --sombra-alta: 0 12px 32px rgba(40, 36, 24, .16);
+  --fonte: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  /* sem setor (PC, PCP, gerência, admin): verde da Tremps, sóbrio */
+  --setor: var(--marca-forte);
   --setor-claro: var(--marca-claro);
-  --setor-texto: var(--marca-tinta);
+  --setor-texto: #fff;
   --logo-fundo: var(--marca-fundo);
   --logo-cor: var(--marca);
 }
@@ -50,8 +53,8 @@ body {
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
 }
-h1, h2, h3 { margin: 0; line-height: 1.2; text-wrap: balance; }
-h1 { font-size: 1.35rem; }
+h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; font-weight: 600; letter-spacing: -.01em; }
+h1 { font-size: 1.45rem; letter-spacing: -.02em; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 p { margin: 0; }
@@ -71,10 +74,11 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
 /* ------------------------------ Cabeçalho ------------------------------ */
 .topo {
   position: sticky; top: 0; z-index: 20;
-  background: var(--card);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: saturate(1.2) blur(10px); backdrop-filter: saturate(1.2) blur(10px);
   border-bottom: 1px solid var(--line);
 }
-.topo-faixa { height: 6px; background: var(--setor); }
+.topo-faixa { height: 3px; background: var(--setor); }
 .topo-linha {
   display: flex; align-items: center; gap: 12px;
   padding: 10px 16px; min-height: 56px;
@@ -92,6 +96,7 @@ body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(-
   color: var(--marca-forte); }   /* letreiro solto, sem placa (pedido 04/12) */
 .topo-marca:has(.logo-tremps) { min-width: 90px; }   /* o letreiro nunca passa por cima do menu */
 .topo-marca .logo.logo-tremps svg { display: block; width: auto; height: 30px; aspect-ratio: 684 / 239; }
+body[data-setor] .topo-marca .logo.logo-tremps { color: var(--setor); }
 body.escuro .topo-marca .logo.logo-tremps { color: var(--marca); }
 .topo-marca .titulos { min-width: 0; }
 .topo-marca .t1 { font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -99,11 +104,13 @@ body.escuro .topo-marca .logo.logo-tremps { color: var(--marca); }
 .topo-menu { display: flex; gap: 4px; margin-left: 12px; overflow-x: auto; scrollbar-width: none; }
 .topo-menu::-webkit-scrollbar { display: none; }
 .topo-menu a {
-  padding: 8px 12px; border-radius: var(--raio-sm);
-  color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: .9rem; white-space: nowrap;
+  padding: 8px 10px; border-radius: var(--raio-sm);
+  color: var(--muted); text-decoration: none; font-weight: 500; font-size: .92rem; white-space: nowrap;
+  transition: color .15s;
 }
-.topo-menu a:hover { background: var(--bg); }
-.topo-menu a.ativo { background: var(--setor-claro); color: color-mix(in srgb, var(--setor) 45%, #000); }
+.topo-menu a:hover { color: var(--ink); }
+.topo-menu a.ativo { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--setor);
+  text-decoration-thickness: 2px; text-underline-offset: 9px; }
 .topo-menu .menu-inicio { display: inline-flex; align-items: center; gap: 6px; }
 .topo-menu .menu-inicio svg { flex: none; }
 .topo-menu .menu-sep { flex: none; width: 1px; margin: 8px 4px; background: var(--line); }
@@ -130,8 +137,8 @@ a.topo-marca:focus-visible { outline: 2px solid var(--marca-forte); outline-offs
 .pagina-estreita { max-width: 560px; margin: 0 auto; padding: 16px; }
 .card {
   background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--raio); box-shadow: var(--sombra);
-  padding: 16px;
+  border-radius: var(--raio); box-shadow: none;
+  padding: 18px;
 }
 .card + .card { margin-top: 12px; }
 .pilha > * + * { margin-top: 12px; }
@@ -144,13 +151,13 @@ a.topo-marca:focus-visible { outline: 2px solid var(--marca-forte); outline-offs
 /* ------------------------------ Botões ------------------------------ */
 .btn {
   appearance: none; border: 1px solid var(--line-2); background: var(--card); color: var(--ink);
-  font: inherit; font-weight: 600; font-size: .95rem;
+  font: inherit; font-weight: 500; font-size: .95rem;
   padding: 10px 16px; min-height: 44px; border-radius: var(--raio-sm);
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   text-decoration: none; user-select: none; touch-action: manipulation;
   transition: background-color .12s, border-color .12s, transform .08s;
 }
-.btn:hover { background: var(--bg); }
+.btn:hover { background: var(--bg); border-color: var(--ink-2); }
 .btn:active { transform: scale(.98); }
 .btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--foco) 40%, transparent); outline-offset: 2px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
@@ -206,7 +213,9 @@ textarea.input { min-height: 120px; resize: vertical; font-family: ui-monospace,
 .tabela-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--raio); background: var(--card); }
 table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .tabela th, .tabela td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.tabela th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); background: #f8fafc; font-weight: 700; white-space: nowrap; }
+.tabela th { font-size: .82rem; color: var(--muted); background: transparent; font-weight: 500; white-space: nowrap; }
+.tabela tbody tr { transition: background-color .12s; }
+.tabela tbody tr:hover td { background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .tabela tr:last-child td { border-bottom: 0; }
 .tabela td.acoes { text-align: right; white-space: nowrap; }
 .tabela tr.inativo td { color: var(--muted); }
@@ -217,10 +226,10 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .abas { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 .abas::-webkit-scrollbar { display: none; }
 .aba {
-  appearance: none; border: 0; background: none; font: inherit; font-weight: 600; color: var(--muted);
+  appearance: none; border: 0; background: none; font: inherit; font-weight: 500; color: var(--muted);
   padding: 12px 14px; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap;
 }
-.aba.ativa { color: var(--ink); border-bottom-color: var(--setor); }
+.aba.ativa { color: var(--ink); font-weight: 600; border-bottom-color: var(--setor); }
 .sub-abas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .sub-aba { appearance: none; font: inherit; font-weight: 600; font-size: .9rem; border: 1px solid var(--line-2); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; color: var(--ink-2); }
 .sub-aba.ativa { background: var(--ink); border-color: var(--ink); color: #fff; }

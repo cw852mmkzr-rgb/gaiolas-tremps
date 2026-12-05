@@ -13,37 +13,46 @@
     .codigo-gaiola { font-size: 2rem; font-weight: 800; letter-spacing: .01em; line-height: 1.1; }
     .cab-gaiola { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .acoes-rodape { display: grid; gap: 10px; margin-top: 16px; }
-    .titulo-secao { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+    .titulo-secao { font-size: .88rem; font-weight: 600; color: var(--muted); margin: 20px 0 8px; display: flex; justify-content: space-between; gap: 8px; }
     .titulo-secao:first-child { margin-top: 0; }
     .alteracao { font-size: .85rem; color: var(--ink-2); }
     .alteracao s { color: var(--muted); }
 
-    /* Menu inicial (PC / quem entra com usuário e PIN) */
-    .menu-ini { max-width: 980px; margin: 0 auto; padding: 16px 16px 40px; }
-    .menu-ini-topo { margin: 8px 0 28px; }
-    .menu-ini-data { font-size: .82rem; font-weight: 600; color: var(--marca-escura); letter-spacing: .02em; margin-bottom: 4px; }
-    .menu-ini-topo h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
-    .menu-ini-topo .muted { margin-top: 6px; }
-    .menu-ini-grupo + .menu-ini-grupo { margin-top: 26px; }
-    .menu-ini-grupo h2 { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 10px; }
-    .menu-ini-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
-    .menu-card {
-      display: flex; align-items: center; gap: 14px; padding: 16px 18px; min-height: 84px;
-      background: var(--card); border: 1px solid var(--line); border-radius: var(--raio); box-shadow: var(--sombra);
-      color: inherit; text-decoration: none;
-      transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+    /* Início "claro editorial" (PC / quem entra com usuário e PIN) */
+    .ini { max-width: 1080px; margin: 0 auto; padding: 28px 20px 56px; }
+    .ini-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: end;
+      padding-bottom: 28px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+    .ini-data { font-size: .9rem; color: var(--muted); margin-bottom: 8px; }
+    .ini-hero h1 { font-size: clamp(2rem, 4.2vw, 3rem); font-weight: 600; letter-spacing: -.035em; line-height: 1.04; }
+    .ini-resumo { color: #8a8d84; font-weight: 400; }
+    .ini-resumo.alerta { color: #b4532a; }
+    .ini-vivo { display: grid; gap: 4px; padding: 20px 22px; border-radius: 18px; text-decoration: none;
+      background: var(--marca-forte); color: #eafff2; transition: transform .2s ease, background-color .2s; }
+    .ini-vivo:hover { background: #0c6a3a; transform: translateY(-2px); }
+    .ini-vivo:active { transform: translateY(0) scale(.99); }
+    .ini-vivo-rot { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; opacity: .9; }
+    .ini-vivo-rot i { width: 8px; height: 8px; border-radius: 50%; background: #7dffb9; box-shadow: 0 0 0 4px rgba(125, 255, 185, .22); }
+    .ini-vivo strong { font-size: clamp(1.7rem, 3vw, 2.2rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .ini-vivo small { font-size: .9rem; opacity: .85; }
+    .ini-vivo-ir { margin-top: 10px; font-size: .88rem; font-weight: 500; opacity: .95; }
+    .ini-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px 40px; }
+    .ini-grupo h2 { font-size: .85rem; font-weight: 500; color: var(--muted); margin: 22px 0 4px; }
+    .ini-item { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-bottom: 1px solid var(--line);
+      color: inherit; text-decoration: none; transition: padding-left .2s ease; }
+    .ini-item:hover { padding-left: 10px; }
+    .ini-item:focus-visible { outline: 2px solid var(--marca-forte); outline-offset: 2px; border-radius: 8px; }
+    .ini-ic { flex: none; color: var(--marca-forte); display: grid; place-items: center; }
+    .ini-ic svg { width: 22px; height: 22px; }
+    .ini-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .ini-txt strong { font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; }
+    .ini-txt small { font-size: .88rem; color: var(--muted); line-height: 1.35; }
+    .ini-seta { flex: none; color: var(--line-2); font-size: 1.1rem; transition: color .2s, transform .2s; }
+    .ini-item:hover .ini-seta { color: var(--marca-forte); transform: translateX(3px); }
+    @media (max-width: 720px) {
+      .ini { padding: 18px 16px 40px; }
+      .ini-hero { grid-template-columns: 1fr; gap: 18px; padding-bottom: 20px; }
     }
-    .menu-card:hover { border-color: var(--marca-forte); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); transform: translateY(-1px); }
-    .menu-card:active { transform: translateY(0) scale(.99); }
-    .menu-card:focus-visible { outline: 2px solid var(--marca-forte); outline-offset: 2px; }
-    .menu-card-ic { flex: none; width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center;
-      background: var(--marca-claro); color: var(--marca-escura); }
-    .menu-card-txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
-    .menu-card-txt strong { font-size: 1.02rem; color: var(--ink); }
-    .menu-card-txt small { font-size: .84rem; line-height: 1.35; color: var(--muted); }
-    .menu-card-seta { flex: none; font-size: 1.5rem; line-height: 1; color: var(--line-2); transition: color .15s ease, transform .15s ease; }
-    .menu-card:hover .menu-card-seta { color: var(--marca-forte); transform: translateX(2px); }
-    @media (prefers-reduced-motion: reduce) { .menu-card, .menu-card-seta { transition: none; } .menu-card:hover { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .ini-item, .ini-seta, .ini-vivo { transition: none; } .ini-item:hover { padding-left: 4px; } .ini-vivo:hover { transform: none; } }
 
     /* Pendências */
     .item-pend {

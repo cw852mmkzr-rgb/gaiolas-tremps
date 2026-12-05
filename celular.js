@@ -194,6 +194,8 @@
     'admin.html': { desc: 'Usuários, celulares, tags, cadastros e alertas.', ic: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>') },
   };
 
+  // Início "claro editorial" (05/12/2026): saudação grande + resumo do dia, cartão verde do
+  // Painel ao vivo e as telas em lista (não em cartões).
   function telaMenu(eu, voltarSetor = false) {
     const minhas = new Set(G.paginasDe(eu).map((p) => p.arq));
     const nomeDe = (arq) => (G.PAGINAS.find((p) => p.arq === arq) || {}).nome || arq;
@@ -202,24 +204,57 @@
     const hojeTxt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     const grupos = MENU_GRUPOS.map((g) => ({ nome: g.nome, itens: g.itens.filter((a) => minhas.has(a)) })).filter((g) => g.itens.length);
     const d = voltarSetor ? G.dispositivo() : null;
-    app.innerHTML = `<div class="menu-ini">
+    const temPainel = minhas.has('gerencia.html');
+    app.innerHTML = `<div class="ini">
       ${d ? `<div class="faixa-voltar-setor"><span>Este celular é <strong>${G.esc(d.apelido)}</strong> (${G.esc(G.setorNome(d.setor))})</span>
         <button type="button" class="btn btn-primario" data-voltar-setor>◀ Voltar para a tela do setor (NFC)</button></div>` : ''}
-      <header class="menu-ini-topo">
-        <p class="menu-ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
-        <h1>${saudacao}, ${G.esc(String(eu.nome || '').split(' ')[0])}</h1>
-        <p class="muted">Escolha uma tela para começar.</p>
+      <header class="ini-hero">
+        <div class="ini-hero-txt">
+          <p class="ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
+          <h1>${saudacao}, ${G.esc(String(eu.nome || '').split(' ')[0])}.<br><span class="ini-resumo" data-ini-resumo>Vendo como está o dia…</span></h1>
+        </div>
+        ${temPainel ? `<a class="ini-vivo" href="gerencia.html">
+          <span class="ini-vivo-rot"><i aria-hidden="true"></i>Painel ao vivo</span>
+          <strong data-ini-pecas>—</strong>
+          <small data-ini-esm>&nbsp;</small>
+          <span class="ini-vivo-ir">Abrir o painel →</span>
+        </a>` : ''}
       </header>
-      ${grupos.length ? grupos.map((g) => `<section class="menu-ini-grupo">
+      ${grupos.length ? `<nav class="ini-lista" aria-label="Telas">${grupos.map((g) => `<section class="ini-grupo">
         <h2>${G.esc(g.nome)}</h2>
-        <div class="menu-ini-grade">${g.itens.map((a) => `<a class="menu-card" href="${a}">
-          <span class="menu-card-ic">${(MENU_INFO[a] || {}).ic || ''}</span>
-          <span class="menu-card-txt"><strong>${G.esc(nomeDe(a))}</strong><small>${G.esc((MENU_INFO[a] || {}).desc || '')}</small></span>
-          <span class="menu-card-seta" aria-hidden="true">›</span>
-        </a>`).join('')}</div>
-      </section>`).join('') : '<div class="aviso atencao">Seu usuário ainda não tem telas liberadas. Peça ao administrador.</div>'}
+        ${g.itens.map((a) => `<a class="ini-item" href="${a}">
+          <span class="ini-ic">${(MENU_INFO[a] || {}).ic || ''}</span>
+          <span class="ini-txt"><strong>${G.esc(nomeDe(a))}</strong><small>${G.esc((MENU_INFO[a] || {}).desc || '')}</small></span>
+          <span class="ini-seta" aria-hidden="true">→</span>
+        </a>`).join('')}
+      </section>`).join('')}</nav>` : '<div class="aviso atencao">Seu usuário ainda não tem telas liberadas. Peça ao administrador.</div>'}
     </div>`;
+    carregarResumoInicio();
   }
+
+  // Números do dia para o Início (só leitura; se falhar, fica a frase neutra).
+  async function carregarResumoInicio() {
+    const hoje = G.hojeSP();
+    const PEND = ['correcao_producao', 'correcao_quantidade', 'pendente_justificativa'];
+    const resumo = G.$('[data-ini-resumo]', app);
+    try {
+      const cs = await G.q(G.sb.from('gaiola_ciclos').select('status, quantidade, data_apontamento')
+        .or(`data_apontamento.eq.${hoje},status.in.(em_esmaltacao,${PEND.join(',')})`));
+      const doDia = cs.filter((c) => c.data_apontamento === hoje && c.status !== 'cancelada');
+      const pecas = doDia.reduce((t, c) => t + (c.quantidade || 0), 0);
+      const esm = cs.filter((c) => c.status === 'em_esmaltacao').length;
+      const pend = cs.filter((c) => PEND.includes(c.status)).length;
+      if (!resumo || !resumo.isConnected) return;
+      resumo.textContent = pend ? `${pend} ${pend === 1 ? 'coisa pede' : 'coisas pedem'} atenção.` : 'Tudo em dia por aqui.';
+      resumo.classList.toggle('alerta', pend > 0);
+      const bp = G.$('[data-ini-pecas]', app), be = G.$('[data-ini-esm]', app);
+      if (bp) bp.textContent = `${G.fmtNum(pecas)} pç hoje`;
+      if (be) be.textContent = `${doDia.length} ${doDia.length === 1 ? 'gaiola apontada' : 'gaiolas apontadas'} · ${esm} na esmaltação`;
+    } catch (_) {
+      if (resumo && resumo.isConnected) resumo.textContent = 'Escolha por onde começar.';
+    }
+  }
+
 
   async function telaAtivar(codigo) {
     desenharCab(null);
