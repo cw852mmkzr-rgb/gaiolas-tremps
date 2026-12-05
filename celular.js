@@ -100,6 +100,7 @@
     document.body.style.overflow = '';
     aplicarSetor();
     const p = params();
+    if (C.vincular) return telaVincular();
     if (p.get('ativar')) return telaAtivar(p.get('ativar'));
 
     carregando();
@@ -256,6 +257,42 @@
         telaMensagem({ titulo: 'Não foi possível parear', texto: e.message, botoes: [{ texto: 'Continuar', acao: rota }] });
       }
     }
+  }
+
+  // Veio do app Android "Alarme Gaiolas" (botão "Abrir o app de etapas"): usa o MESMO pareamento
+  // dele, então um código só serve para o alarme e para as etapas. O token vem depois do "#"
+  // (nunca vai para a internet) e é tirado do endereço na hora.
+  function telaVincular() {
+    const v = C.vincular;
+    const atual = G.dispositivo();
+    const aplicar = async () => {
+      C.vincular = null;
+      G.salvarPareamento({ token: v.token, setor: v.setor, apelido: v.apelido });
+      try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
+      C.eu = null; C.euCarregado = false; C.vigiando = false;
+      aplicarSetor();
+      desenharCab(null);
+      telaMensagem({
+        icone: '✓', tipo: 'ok',
+        titulo: `Pareado: ${v.apelido}`,
+        texto: `Este navegador agora usa o mesmo pareamento do app de alarme (${G.setorNome(v.setor)}). Não precisa de usuário nem PIN.`,
+        botoes: [{ texto: 'Continuar', classe: 'btn-primario', acao: rota }],
+      });
+    };
+    if (G.token() === v.token) { C.vincular = null; return rota(); }
+    if (atual && G.token()) {
+      desenharCab(null);
+      return telaMensagem({
+        icone: '?', tipo: 'info',
+        titulo: 'Este navegador já está pareado',
+        texto: `Hoje ele é "${atual.apelido}" (${G.setorNome(atual.setor)}). Trocar para o pareamento do app de alarme, "${v.apelido}" (${G.setorNome(v.setor)})?`,
+        botoes: [
+          { texto: 'Trocar', classe: 'btn-primario', acao: aplicar },
+          { texto: 'Manter como está', acao: () => { C.vincular = null; rota(); } },
+        ],
+      });
+    }
+    aplicar();
   }
 
   function telaEntrar() {
@@ -1656,6 +1693,16 @@
     }, sucesso));
   }
 
+  // Pareamento vindo do app de alarme: #vincular=<token>&setor=…&apelido=…
+  (() => {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const tk = h.get('vincular');
+    if (!tk) return;
+    history.replaceState(null, '', location.pathname + location.search);   // tira o token do endereço
+    if (!/^[0-9a-f]{40,80}$/i.test(tk)) return;
+    const setor = ['producao', 'esmaltacao', 'expedicao'].includes(h.get('setor')) ? h.get('setor') : 'producao';
+    C.vincular = { token: tk, setor, apelido: (h.get('apelido') || 'Aparelho').slice(0, 60) };
+  })();
   // Gaiola aberta POR FORA do app (tag NFC encostada com o app fechado, ou QR lido pela
   // câmera do celular): conta como lida na mão e já abre a etapa (decidido em 04/12).
   // Só vale para a abertura da página; tocar na lista ou digitar o número continua não valendo.

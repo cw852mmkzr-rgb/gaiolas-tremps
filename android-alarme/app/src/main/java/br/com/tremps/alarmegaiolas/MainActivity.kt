@@ -142,6 +142,10 @@ class MainActivity : Activity() {
             else -> "✅ Vigiando · conferido às " + SimpleDateFormat("HH:mm:ss", Locale("pt", "BR")).format(Date(p.ultimaVerificacao))
         }
         card.addView(texto(estado, 15f, ESCURO, true))
+        val etapas = botao("Abrir o app de etapas (já pareado)", Color.parseColor("#1D4ED8"), Color.WHITE)
+        etapas.setOnClickListener { abrirEtapas() }
+        card.addView(etapas, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(12) })
+        card.addView(texto("Abre o site das etapas (ler gaiola, apontar, corrigir) já pareado como este mesmo aparelho — sem outro código.", 12f, CINZA).apply { setPadding(0, dp(6), 0, 0) })
         raiz.addView(card)
 
         // Checklist: o que precisa estar liberado para tocar com a tela bloqueada
@@ -184,6 +188,21 @@ class MainActivity : Activity() {
                 .show()
         }
         raiz.addView(desparear, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(12) })
+    }
+
+    // ------------------------------------------------------------------ app de etapas (site)
+    /** Abre o site no navegador levando o pareamento (depois do "#", não vai para a internet). */
+    private fun abrirEtapas() {
+        val p = Prefs(this)
+        val tk = p.token ?: return
+        val url = "https://gaiolas.robotics100.com.br/#vincular=" + tk +
+            "&setor=" + Uri.encode(p.setor ?: "") + "&apelido=" + Uri.encode(p.apelido ?: "")
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(Intent(i).setPackage("com.android.chrome"))   // Chrome: o NFC e a câmera funcionam
+        } catch (_: Exception) {
+            try { startActivity(i) } catch (_: Exception) { }
+        }
     }
 
     // ------------------------------------------------------------------ som do alarme
