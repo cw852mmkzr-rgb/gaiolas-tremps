@@ -150,6 +150,13 @@ class MainActivity : Activity() {
         item(lista, notificacoesOk(), "Notificações", "Permitir") { pedirNotificacoes() }
         item(lista, telaCheiaOk(), "Alarme em tela cheia", "Liberar") { abrirTelaCheia() }
         item(lista, bateriaOk(), "Bateria sem restrição", "Liberar") { pedirBateria() }
+        item(lista, sobreporOk(), "Sobrepor a outros apps", "Liberar") { pedirSobrepor() }
+        if (ehXiaomi()) {
+            lista.addView(texto("Xiaomi / Redmi / Poco: libere também \"Mostrar na tela de bloqueio\" e \"Abrir novas janelas em segundo plano\".", 13f, Color.parseColor("#B45309")).apply { setPadding(0, dp(8), 0, dp(4)) })
+            val bx = botao("Abrir permissões da Xiaomi", Color.WHITE, ESCURO)
+            bx.setOnClickListener { abrirPermissoesXiaomi() }
+            lista.addView(bx, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
+        }
         lista.addView(texto("Deixe o celular no carregador durante o turno. Em Xiaomi/Redmi, também: Configurações › Apps › Alarme Gaiolas › Início automático = ligado.", 13f, CINZA).apply { setPadding(0, dp(8), 0, 0) })
         raiz.addView(lista)
 
@@ -272,6 +279,38 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
         }
+    }
+
+    private fun sobreporOk(): Boolean = Settings.canDrawOverlays(this)
+
+    private fun pedirSobrepor() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            abrirDetalhesApp()
+        }
+    }
+
+    private fun ehXiaomi(): Boolean =
+        listOf("xiaomi", "redmi", "poco").any { Build.MANUFACTURER.lowercase(Locale.ROOT).contains(it) || Build.BRAND.lowercase(Locale.ROOT).contains(it) }
+
+    private fun abrirPermissoesXiaomi() {
+        val tentativas = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", packageName),
+            Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.AppPermissionsEditorActivity")
+                .putExtra("extra_pkgname", packageName),
+        )
+        for (i in tentativas) {
+            try { startActivity(i); return } catch (_: Exception) { }
+        }
+        abrirDetalhesApp()
+    }
+
+    private fun abrirDetalhesApp() {
+        try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Exception) { }
     }
 
     @SuppressLint("BatteryLife")

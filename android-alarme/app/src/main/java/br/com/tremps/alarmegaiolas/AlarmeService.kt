@@ -50,6 +50,7 @@ class AlarmeService : Service() {
     @Volatile private var ativo = false
     private var thread: Thread? = null
     private var trava: PowerManager.WakeLock? = null
+    private var travaTela: PowerManager.WakeLock? = null
     private val vistosAqui = mutableSetOf<Long>()   // "Vi" tocado aqui, esperando o banco confirmar
     private val principal = Handler(Looper.getMainLooper())
 
@@ -155,6 +156,7 @@ class AlarmeService : Service() {
         if (tocandoId != null) return
         tocandoId = id
         Som.tocar(this)
+        acenderTela()
         val abrir = Intent(this, AlarmeActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("id", id)
@@ -176,12 +178,30 @@ class AlarmeService : Service() {
             .setFullScreenIntent(pi, true)
             .build()
         nm().notify(ID_ALARME, n)
-        // Com a tela ligada o Android só mostra o aviso no topo; tenta abrir a tela cheia também.
+        // Abre a tela vermelha direto. Com "Sobrepor a outros apps" liberado o Android deixa abrir
+        // mesmo em segundo plano; sem ela, vale a tela cheia da notificação (ou o aviso no topo).
         try { startActivity(abrir) } catch (_: Exception) { }
+        principal.postDelayed({
+            if (tocandoId == id && !AlarmeActivity.aberta()) try { startActivity(abrir) } catch (_: Exception) { }
+        }, 1500)
+    }
+
+    /** Acende a tela à força (alguns celulares não acendem só com a notificação). */
+    @Suppress("DEPRECATION")
+    private fun acenderTela() {
+        try {
+            travaTela?.let { if (it.isHeld) it.release() }
+            travaTela = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(
+                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "AlarmeGaiolas:tela"
+            ).apply { setReferenceCounted(false); acquire(10 * 60 * 1000L) }
+        } catch (_: Exception) { }
     }
 
     fun pararAlarme() {
         Som.parar(this)
+        try { travaTela?.let { if (it.isHeld) it.release() } } catch (_: Exception) { }
+        travaTela = null
         nm().cancel(ID_ALARME)
         tocandoId = null
         AlarmeActivity.fechar()

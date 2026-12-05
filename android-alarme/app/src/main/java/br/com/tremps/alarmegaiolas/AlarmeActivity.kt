@@ -21,6 +21,7 @@ class AlarmeActivity : Activity() {
 
     companion object {
         @Volatile private var atual: AlarmeActivity? = null
+        fun aberta(): Boolean = atual != null
         fun fechar() {
             atual?.let { a -> a.runOnUiThread { a.finish() } }
         }
