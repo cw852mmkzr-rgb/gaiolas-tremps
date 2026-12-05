@@ -409,7 +409,11 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: .92rem; }
 @media (prefers-reduced-motion: reduce) { .campo-l.erro .caixa-in, .tecla, .pin-barra i { animation: none; transition: none; } }
 
 /* ------------------------------ Celular (index) ------------------------------ */
-.faixa-setor { background: var(--setor); color: #fff; padding: 14px 16px; }
+.faixa-setor { background: var(--setor); color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.faixa-setor-txt { min-width: 0; }
+.faixa-setor .faixa-inicio { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px;
+  background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .75); color: #fff; font-weight: 700; }
+.faixa-setor .faixa-inicio:hover { background: rgba(255, 255, 255, .28); }
 .faixa-setor .t1 { font-size: 1.2rem; font-weight: 800; }
 .faixa-setor .t2 { opacity: .9; font-size: .9rem; }
 .tela-centro { min-height: 60dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 24px 16px; }

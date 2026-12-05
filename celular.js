@@ -609,7 +609,8 @@
     const s = ator.setor;
     const tituloLista = { producao: 'Aguardando liberação do jateamento', esmaltacao: 'Disponíveis para esmaltar', expedicao: 'Gaiolas para conferir' }[s];
     app.innerHTML = `
-      <div class="faixa-setor"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
+      <div class="faixa-setor"><div class="faixa-setor-txt"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
+        <button type="button" class="btn faixa-inicio" data-ir-inicio title="Início / outras telas (entrar com usuário e PIN)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>Início</button></div>
       <div class="pagina-estreita">
         <div data-alarmes-card></div>
         <div data-alertas></div>
@@ -622,7 +623,6 @@
         <div class="aviso erro oculto" data-erro-pend style="margin-top:12px"></div>
         ${s !== 'producao' ? '<div data-enviados-box class="oculto"><div class="titulo-secao"><span>Avisos que este setor mandou hoje</span></div><div data-enviados></div></div>' : ''}
         ${linksPaginas}
-        <button type="button" class="btn btn-bloco ir-inicio" data-ir-inicio>Início / outras telas <small>(entrar com usuário e PIN)</small></button>
         <div class="rodape-aparelho"><button type="button" class="btn btn-fantasma btn-pequeno" data-desparear>Desparear este aparelho</button></div>
       </div>`;
     G.$('[data-desparear]', app).addEventListener('click', G.desparearAparelho);
