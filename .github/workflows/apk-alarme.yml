@@ -1,0 +1,73 @@
+# Monta o APK "Alarme Gaiolas" (Android) e publica em Releases.
+# Link fixo para baixar a versão mais nova:
+#   https://github.com/cw852mmkzr-rgb/gaiolas-tremps/releases/latest/download/alarme-gaiolas.apk
+# A chave de assinatura vem dos secrets ALARME_KEYSTORE_B64 e ALARME_KEYSTORE_PASS
+# (nunca fica no repositório). Sem eles o APK é montado só para conferir (artefato do build),
+# e NÃO é publicado — para nunca distribuir um APK com outra assinatura.
+name: APK Alarme Gaiolas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android-alarme/**'
+      - '.github/workflows/apk-alarme.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chave de assinatura
+        id: chave
+        env:
+          B64: ${{ secrets.ALARME_KEYSTORE_B64 }}
+          SENHA: ${{ secrets.ALARME_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$B64" ] || [ -z "$SENHA" ]; then
+            echo "::warning::Sem os secrets ALARME_KEYSTORE_B64/ALARME_KEYSTORE_PASS: monta só para conferir, sem publicar (veja android-alarme/README.md)."
+            echo "ok=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "$B64" | base64 -d > android-alarme/alarme.p12
+            echo "ok=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Monta o APK
+        working-directory: android-alarme
+        env:
+          ALARME_STORE_PASS: ${{ secrets.ALARME_KEYSTORE_PASS }}
+          VERSAO: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Renomeia
+        run: cp android-alarme/app/build/outputs/apk/release/app-release.apk alarme-gaiolas.apk
+
+      - name: Guarda o APK do build (para conferir)
+        uses: actions/upload-artifact@v4
+        with:
+          name: alarme-gaiolas
+          path: alarme-gaiolas.apk
+
+      - name: Publica em Releases
+        if: steps.chave.outputs.ok == 'sim'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: alarme-v${{ github.run_number }}
+          name: Alarme Gaiolas v1.${{ github.run_number }}
+          body: App Android que toca como despertador quando o setor recebe alarme (Gestão Gaiolas NFC).
+          files: alarme-gaiolas.apk
+          make_latest: true

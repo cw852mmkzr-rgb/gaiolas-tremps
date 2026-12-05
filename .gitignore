@@ -7,3 +7,11 @@ node_modules/
 .DS_Store
 Thumbs.db
 _teste/
+
+# App Android de alarme: chave de assinatura e builds nunca no repositorio
+android-alarme/alarme.p12
+android-alarme/*.jks
+android-alarme/.gradle/
+android-alarme/build/
+android-alarme/app/build/
+android-alarme/local.properties

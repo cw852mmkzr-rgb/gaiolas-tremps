@@ -238,6 +238,8 @@
       const fora = new Set(exc.map((e) => e.dispositivo_id));
       D.dispositivos = ds.filter((d) => !fora.has(d.id));   // excluídos somem da lista (o histórico continua)
     }
+    // APK do alarme (montado pelo GitHub Actions a cada mudança em android-alarme/)
+    const URL_APK = 'https://github.com/cw852mmkzr-rgb/gaiolas-tremps/releases/latest/download/alarme-gaiolas.apk';
     async function abaCelulares(sec) {
       await carregarDispositivos();
       sec.innerHTML = `
@@ -250,10 +252,29 @@
           </div>
           <p class="muted pequeno">O QR (e o código) vale 30 minutos e só pode ser usado uma vez. <strong>Celular:</strong> leia com a câmera e abra no Chrome (o NFC só funciona nele). <strong>Computador</strong> (ex.: Expedição): abra o site, toque em "Parear este aparelho" embaixo do login e digite o código.</p>
         </div>
+        <details class="card pilha app-alarme" style="margin-bottom:16px">
+          <summary><strong>App de alarme para Android</strong> <span class="muted pequeno">— toca como despertador, mesmo bloqueado e no silencioso</span></summary>
+          <ol class="pequeno" style="margin:0;padding-left:20px;display:grid;gap:6px;color:var(--ink-2)">
+            <li>No celular Android, baixe o app pelo QR abaixo (ou pelo link) e instale. Se pedir, permita "instalar apps desta fonte".</li>
+            <li>Aqui em cima, gere um código para o setor (ex.: <em>Alarme Produção 01</em>) e digite no app em <strong>Parear</strong>.</li>
+            <li>No app, libere os três itens da lista (notificações, tela cheia e bateria) e toque em <strong>Testar alarme</strong> com a tela bloqueada.</li>
+          </ol>
+          <div class="linha" style="align-items:center;gap:16px">
+            <div data-qr-apk style="width:140px;background:#fff;padding:6px;border-radius:10px;border:1px solid var(--line)"></div>
+            <div class="pilha" style="gap:6px">
+              <a class="btn btn-primario" href="${URL_APK}" rel="noopener">Baixar o app (APK)</a>
+              <span class="muted pequeno">Só Android. O iPhone não permite alarme de despertador.</span>
+            </div>
+          </div>
+        </details>
         <div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Celular</th><th>Setor</th><th>Situação</th><th>Último uso</th><th>Último usuário</th><th></th></tr></thead>
           <tbody></tbody>
         </table></div>`;
+      G.$('.app-alarme', sec).addEventListener('toggle', async (ev) => {
+        const box = G.$('[data-qr-apk]', sec);
+        if (ev.target.open && !box.innerHTML) box.innerHTML = await G.qrSVG(URL_APK, 'M');
+      });
       const apelido = G.$('[data-apelido]', sec);
       const sugerir = () => {
         const setor = G.$('input[name=setor]:checked', sec).value;

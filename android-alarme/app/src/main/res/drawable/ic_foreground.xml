@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "T" do letreiro da Tremps (ícone do app) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="35.272" android:translateY="25.439" android:scaleX="0.31214" android:scaleY="0.31214">
+        <path android:fillColor="#00E87A" android:pathData="M38 6Q52 5 81 5.5Q110 6 112.5 8Q115 10 115 19Q115 28 114 29Q113 30 96.5 30Q80 30 83 34.5Q86 39 86 48Q86 57 84.5 60Q83 63 82 69Q81 75 79 79.5Q77 84 77 87.5Q77 91 75 95Q73 99 73 103Q73 107 71.5 110Q70 113 70 117Q70 121 69 122.5Q68 124 68 128.5Q68 133 67 134.5Q66 136 66 142Q66 148 65 151Q64 154 64.5 162.5Q65 171 60.5 174Q56 177 53.5 177.5Q51 178 48.5 176.5Q46 175 46.5 170.5Q47 166 45.5 161.5Q44 157 44 141Q44 125 47.5 101Q51 77 51 72Q51 67 52 66Q53 65 54 48.5Q55 32 54 31Q53 30 48.5 30.5Q44 31 41.5 32.5Q39 34 34.5 34.5Q30 35 22.5 37.5Q15 40 11 40Q7 40 6 39Q5 38 5 34.5Q5 31 6.5 28Q8 25 8.5 20.5Q9 16 11 14Q13 12 18.5 9.5Q24 7 38 6Z" />
+    </group>
+</vector>
