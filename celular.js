@@ -108,7 +108,11 @@
       try {
         C.eu = await G.carregarEu();
         // Celular pareado: entra sozinho com a conta do celular (sem usuário/PIN).
-        if (G.token() && !G.ehCelular(C.eu)) C.eu = await entrarCelular(C.eu);
+        // ...a não ser que alguém tenha entrado com o próprio usuário para ver o Início (modo pessoal).
+        if (G.token() && !G.ehCelular(C.eu)) {
+          if (!(modoPessoal() && C.eu)) { sairModoPessoal(); C.eu = await entrarCelular(C.eu); }
+        }
+        if (G.ehCelular(C.eu)) sairModoPessoal();   // desistiu do login: segue na tela do setor
         C.euCarregado = true;
       } catch (e) {
         desenharCab(null);
@@ -190,14 +194,17 @@
     'admin.html': { desc: 'Usuários, celulares, tags, cadastros e alertas.', ic: svg('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>') },
   };
 
-  function telaMenu(eu) {
+  function telaMenu(eu, voltarSetor = false) {
     const minhas = new Set(G.paginasDe(eu).map((p) => p.arq));
     const nomeDe = (arq) => (G.PAGINAS.find((p) => p.arq === arq) || {}).nome || arq;
     const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     const saudacao = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     const hojeTxt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
     const grupos = MENU_GRUPOS.map((g) => ({ nome: g.nome, itens: g.itens.filter((a) => minhas.has(a)) })).filter((g) => g.itens.length);
+    const d = voltarSetor ? G.dispositivo() : null;
     app.innerHTML = `<div class="menu-ini">
+      ${d ? `<div class="faixa-voltar-setor"><span>Este celular é <strong>${G.esc(d.apelido)}</strong> (${G.esc(G.setorNome(d.setor))})</span>
+        <button type="button" class="btn btn-primario" data-voltar-setor>Voltar para a tela do setor</button></div>` : ''}
       <header class="menu-ini-topo">
         <p class="menu-ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
         <h1>${saudacao}, ${G.esc(String(eu.nome || '').split(' ')[0])}</h1>
@@ -307,11 +314,33 @@
         if (!G.token()) history.replaceState(null, '', location.pathname);
         rota();
       },
-      rodape: d ? '' : '<button type="button" class="login-parear" data-parear>Celular ou computador de setor? Parear este aparelho</button>',
+      rodape: d
+        ? (modoPessoal() ? '<button type="button" class="login-parear" data-voltar-setor>Cancelar — voltar para a tela do setor</button>' : '')
+        : '<button type="button" class="login-parear" data-parear>Celular ou computador de setor? Parear este aparelho</button>',
     });
     const bp = G.$('[data-parear]', app);
     if (bp) bp.addEventListener('click', lerQRAtivacao);
   }
+
+  // ---------------- Modo pessoal no celular do setor ----------------
+  // Quem tem usuário (ex.: líder) entra com usuário e PIN para ver o Início (Painel, Folha…);
+  // o pareamento continua guardado e "Voltar para a tela do setor" volta sem login.
+  // Sair ou 4 h sem uso também voltam para a tela do setor.
+  function modoPessoal() { return localStorage.getItem('gaiola_modo') === 'pessoal'; }
+  function sairModoPessoal() { localStorage.removeItem('gaiola_modo'); }
+  function entrarModoPessoal() {
+    localStorage.setItem('gaiola_modo', 'pessoal');
+    telaEntrar();
+  }
+  async function voltarParaSetor() {
+    sairModoPessoal();
+    if (!G.ehCelular(C.eu)) { try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {} }
+    C.eu = null; C.euCarregado = false; C.vigiando = false;
+    history.replaceState(null, '', location.pathname);
+    rota();
+  }
+  // Botões "Voltar para a tela do setor" (no Início e no login)
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-voltar-setor]')) voltarParaSetor(); });
 
   // =================================================================
   // Cadastros (listas com busca nos formulários)
@@ -558,6 +587,7 @@
     // Fora dos celulares de setor (PC, celular pessoal): só o menu das telas.
     // Ler gaiola / parear / etapas ficam só nos celulares pareados.
     if (!token) return telaMenu(eu);
+    if (modoPessoal() && !G.ehCelular(eu)) return telaMenu(eu, true);
 
     let ator;
     try {
@@ -592,9 +622,11 @@
         <div class="aviso erro oculto" data-erro-pend style="margin-top:12px"></div>
         ${s !== 'producao' ? '<div data-enviados-box class="oculto"><div class="titulo-secao"><span>Avisos que este setor mandou hoje</span></div><div data-enviados></div></div>' : ''}
         ${linksPaginas}
+        <button type="button" class="btn btn-bloco ir-inicio" data-ir-inicio>Início / outras telas <small>(entrar com usuário e PIN)</small></button>
         <div class="rodape-aparelho"><button type="button" class="btn btn-fantasma btn-pequeno" data-desparear>Desparear este aparelho</button></div>
       </div>`;
     G.$('[data-desparear]', app).addEventListener('click', G.desparearAparelho);
+    G.$('[data-ir-inicio]', app).addEventListener('click', entrarModoPessoal);
     const bl = G.$('[data-ler]', app);
     if (bl) bl.addEventListener('click', abrirLeitor);
     const be = G.$('[data-etiqueta]', app);
