@@ -21,9 +21,19 @@ class Prefs(ctx: Context) {
     var ultimoErro: String?
         get() = sp.getString("erro", null)
         set(v) = sp.edit().putString("erro", v).apply()
+    /** "sirene" (padrão), "bipe" ou "uri:<som do celular>" — fica guardado mesmo se desparear */
+    var som: String
+        get() = sp.getString("som", null) ?: "sirene"
+        set(v) = sp.edit().putString("som", v).apply()
+    var nomeSom: String?
+        get() = sp.getString("nome_som", null)
+        set(v) = sp.edit().putString("nome_som", v).apply()
 
     fun pareado(): Boolean = !token.isNullOrEmpty()
-    fun limpar() = sp.edit().clear().apply()
+    fun limpar() {
+        val s = som; val n = nomeSom
+        sp.edit().clear().putString("som", s).putString("nome_som", n).apply()   // a escolha do som continua
+    }
 
     companion object {
         fun nomeSetor(s: String?): String = when (s) {

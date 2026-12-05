@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -152,6 +153,8 @@ class MainActivity : Activity() {
         lista.addView(texto("Deixe o celular no carregador durante o turno. Em Xiaomi/Redmi, também: Configurações › Apps › Alarme Gaiolas › Início automático = ligado.", 13f, CINZA).apply { setPadding(0, dp(8), 0, 0) })
         raiz.addView(lista)
 
+        cartaoSom()
+
         val teste = botao("Testar alarme (toca em 10 s)", VERDE, ESCURO)
         teste.setOnClickListener {
             AlarmeService.iniciar(this, AlarmeService.ACAO_TESTE)
@@ -174,6 +177,72 @@ class MainActivity : Activity() {
                 .show()
         }
         raiz.addView(desparear, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(12) })
+    }
+
+    // ------------------------------------------------------------------ som do alarme
+    private val PEDIDO_SOM = 20
+
+    private fun cartaoSom() {
+        val p = Prefs(this)
+        val card = cartao()
+        card.addView(texto("Som do alarme", 17f, ESCURO, true).apply { setPadding(0, 0, 0, dp(6)) })
+        val atual = p.som
+        opcaoSom(card, atual == "sirene", "Sirene (padrão)", "Dois tons alternando, tipo bombeiro") { escolherSom("sirene", null) }
+        opcaoSom(card, atual == "bipe", "Bipe de despertador", "Bipes rápidos e agudos") { escolherSom("bipe", null) }
+        opcaoSom(card, atual.startsWith("uri:"),
+            if (atual.startsWith("uri:")) "Som do celular: " + (p.nomeSom ?: "escolhido") else "Um som do celular…",
+            "Escolher entre os toques do aparelho") { abrirSeletorSom() }
+        val ouvir = botao("▶  Ouvir (4 s)", Color.WHITE, ESCURO)
+        ouvir.setOnClickListener { Som.previa(this) }
+        card.addView(ouvir, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+        raiz.addView(card)
+    }
+
+    private fun opcaoSom(pai: LinearLayout, marcado: Boolean, nome: String, sub: String, clique: () -> Unit) {
+        val l = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(if (marcado) Color.parseColor("#DCFCE9") else Color.WHITE)
+                setStroke(dp(if (marcado) 2 else 1), if (marcado) VERDE else Color.parseColor("#E2E8F0"))
+            }
+            isClickable = true
+            setOnClickListener { clique() }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        l.addView(texto((if (marcado) "✅  " else "○  ") + nome, 16f, ESCURO, marcado))
+        l.addView(texto(sub, 13f, CINZA).apply { setPadding(dp(28), dp(2), 0, 0) })
+        pai.addView(l)
+    }
+
+    private fun escolherSom(som: String, nome: String?) {
+        val p = Prefs(this)
+        p.som = som
+        p.nomeSom = nome
+        desenhar()
+        Som.previa(this)   // já toca um pouquinho do escolhido
+    }
+
+    private fun abrirSeletorSom() {
+        val p = Prefs(this)
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Som do alarme")
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+        if (p.som.startsWith("uri:")) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(p.som.removePrefix("uri:")))
+        try { startActivityForResult(i, PEDIDO_SOM) } catch (_: Exception) { }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PEDIDO_SOM || resultCode != RESULT_OK || data == null) return
+        @Suppress("DEPRECATION")
+        val uri = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) ?: return
+        val nome = try { RingtoneManager.getRingtone(this, uri)?.getTitle(this) } catch (_: Exception) { null }
+        escolherSom("uri:$uri", nome)
     }
 
     // ------------------------------------------------------------------ permissões
