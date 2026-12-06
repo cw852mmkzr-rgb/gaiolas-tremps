@@ -86,7 +86,7 @@
   }
 
   // Tela verde cheia com o ✓ se desenhando (estilo "compra aprovada"), por cima da tela de
-  // detalhes, que já está pronta embaixo. Some sozinha em 5 s (com som animado); tocar pula. Pedido 05/12/2026.
+  // detalhes, que já está pronta embaixo. Some sozinha em 3,5 s (com som animado); tocar pula. Pedido 05/12/2026.
   function festaOk(titulo) {
     G.$$('.festa-ok').forEach((x) => x.remove());
     const el = G.el(`<div class="festa-ok" role="status" aria-live="polite">
@@ -106,7 +106,7 @@
       setTimeout(() => el.remove(), 320);
     };
     el.addEventListener('click', sair);
-    setTimeout(sair, 5000);
+    setTimeout(sair, 3500);
   }
   // Expedição (computador) não lê gaiola: escolhe da lista.
   function semLeitura() { const d = G.dispositivo(); return !!(d && d.setor === 'expedicao'); }
