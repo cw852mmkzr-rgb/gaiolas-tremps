@@ -79,6 +79,7 @@ a { color: var(--marca-escura); }
 .lote-medio .lote-sub { font-size: .92rem; margin-top: 1px; }
 .lote-medio .lote-cod { display: inline-block; margin-top: 2px; }
 .lote-linha { display: inline; }
+.tabela td:first-child > strong { white-space: nowrap; }   /* código da peça na 1ª coluna nunca quebra */
 .lote-linha .lote-peca { font-size: 1em; }
 .lote-linha .lote-sub { font-weight: 500; font-size: .9em; }
 .lote-linha .lote-cod { font-size: .75em; }
