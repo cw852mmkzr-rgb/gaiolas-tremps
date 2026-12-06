@@ -68,16 +68,20 @@
       const iniA = G.inicioDia(p.anterior.ini), fimA = G.inicioDia(G.somaDias(p.anterior.fim, 1));
       try {
         const lote = 'gaiola_ciclos(id, codigo, gaiola, origem, cliente, codigo_peca, quantidade)';
-        const [justs, justsAnt, erros, expedidos, pend] = await Promise.all([
+        const [justsTodas, justsAntTodas, erros, expedidos, pend, naoPerda] = await Promise.all([
           G.todos(() => G.sb.from('gaiola_justificativas').select(`*, ${lote}`).gte('criado_em', ini).lt('criado_em', fim)),
-          G.todos(() => G.sb.from('gaiola_justificativas').select('quantidade').gte('criado_em', iniA).lt('criado_em', fimA)),
+          G.todos(() => G.sb.from('gaiola_justificativas').select('quantidade, motivo_id').gte('criado_em', iniA).lt('criado_em', fimA)),
           G.todos(() => G.sb.from('gaiola_erros').select(`*, ${lote}`).gte('detectado_em', ini).lt('detectado_em', fim).order('detectado_em', { ascending: false })),
-          G.todos(() => G.sb.from('gaiola_ciclos').select('id, cliente, codigo_peca, quantidade, recebido, sobra_gerada, falta').gte('expedicao_em', ini).lt('expedicao_em', fim)),
-          G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, falta, falta_justificada, recebido, aberto_em, expedicao_em').in('status', ['correcao_producao', 'correcao_quantidade', 'pendente_justificativa'])),
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, cliente, codigo_peca, quantidade, recebido, sobra_gerada, falta, excesso, expedicao_em, expedicao_por, producao_por, esmaltacao_por').gte('expedicao_em', ini).lt('expedicao_em', fim)),
+          G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, falta, falta_justificada, recebido, aberto_em, expedicao_em').in('status', ['correcao_producao', 'pendente_justificativa'])),
+          G.motivosNaoPerda(),
         ]);
         if (meu !== pedido) return;
         G.$('[data-erro]', app).classList.add('oculto');
-        desenhar({ p, justs, justsAnt, erros, expedidos, pend });
+        // "Recuperadas" (nao_e_perda) voltaram para o lote: ficam fora da perda real
+        const justs = justsTodas.filter((j) => !naoPerda.has(j.motivo_id)), recuperadas = justsTodas.filter((j) => naoPerda.has(j.motivo_id));
+        const justsAnt = justsAntTodas.filter((j) => !naoPerda.has(j.motivo_id));
+        desenhar({ p, justs, justsAnt, recuperadas, erros, expedidos, pend });
       } catch (e) {
         if (meu !== pedido) return;
         conteudo.innerHTML = '';
@@ -86,14 +90,17 @@
       }
     }
 
-    function desenhar({ p, justs, justsAnt, erros, expedidos, pend }) {
+    function desenhar({ p, justs, justsAnt, recuperadas, erros, expedidos, pend }) {
       const perda = soma(justs, 'quantidade'), perdaAnt = soma(justsAnt, 'quantidade');
       const previstoExp = soma(expedidos, 'quantidade');
       const sobra = soma(expedidos, 'sobra_gerada');
       const faltaPend = soma(pend.filter((c) => c.status === 'pendente_justificativa'), (c) => (c.falta || 0) - (c.falta_justificada || 0));
       const ehAMais = (r) => r.campo === 'quantidade' && r.detectado_setor === 'expedicao' && /^Chegaram/.test(r.motivo || '');
       const errosEtiqueta = erros.filter((r) => !ehAMais(r));
-      const aMais = erros.filter(ehAMais);
+      const aMais = expedidos.filter((c) => (c.excesso || 0) > 0).sort((a, b) => String(b.expedicao_em).localeCompare(String(a.expedicao_em)));
+      const aMaisPecas = soma(aMais, 'excesso');
+      const aMaisPorPeca = agrupar(aMais, (c) => c.codigo_peca, (c) => c.excesso);
+      const recup = soma(recuperadas, 'quantidade');
       const lc = (x) => x.gaiola_ciclos || {};
 
       const porMotivo = agrupar(justs, (j) => j.motivo_nome, (j) => j.quantidade);
@@ -121,10 +128,11 @@
           <div class="kpi-tile"><span>Falta sem justificar (agora)</span><b>${G.fmtNum(faltaPend)}</b><small>${pend.filter((c) => c.status === 'pendente_justificativa').length} lote(s) — ainda não é perda</small></div>
           <div class="kpi-tile"><span>Sobra de embalagem</span><b>${G.fmtNum(sobra)}</b><small>foi para o estoque — <strong>não é perda</strong></small></div>
           <div class="kpi-tile"><span>Erros de etiqueta</span><b>${errosEtiqueta.length}</b><small>${new Set(errosEtiqueta.map((r) => r.ciclo_id)).size} lote(s)</small></div>
-          <div class="kpi-tile"><span>"A mais"</span><b>${aMais.length}</b><small>${G.fmtNum(aMais.reduce((s, r) => s + Math.max(0, Number((r.motivo.match(/Chegaram (\d+)/) || [])[1]) || 0), 0))} pç a mais no total</small></div>
+          <div class="kpi-tile"><span>Recuperadas</span><b>${G.fmtNum(recup)}</b><small>voltaram para o lote no Retrabalho — <strong>não é perda</strong></small></div>
+          <div class="kpi-tile"><span>Peças a mais</span><b>${G.fmtNum(aMaisPecas)}</b><small>em ${aMais.length} lote(s) — só registro</small></div>
         </div>
 
-        <div class="secao"><h2>Perda real</h2><p class="muted pequeno">Faltas justificadas pela Esmaltação no período. O % por peça e por cliente é sobre o previsto dos lotes daquela peça/cliente que chegaram na Expedição no período.</p>
+        <div class="secao"><h2>Perda real</h2><p class="muted pequeno">Faltas justificadas pelo Retrabalho no período ("Recuperadas" não entram: voltaram para o lote). O % por peça e por cliente é sobre o previsto dos lotes daquela peça/cliente que chegaram na Expedição no período.</p>
           <div class="tres">${tabelaGrupo('Por motivo', porMotivo)}${tabelaGrupo('Por peça', porPeca, previstoPorPeca)}${tabelaGrupo('Por cliente', porCliente, previstoPorCliente)}</div>
         </div>
 
@@ -140,12 +148,13 @@
               <td>${r.corrigido_por ? G.esc(r.corrigido_por) : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum erro de etiqueta no período.</div>'}
         </div>
 
-        <div class="secao"><h2>Correções de "a mais"</h2><p class="muted pequeno">Chegou mais peça do que foi apontado: volta para quem apontou corrigir a quantidade.</p>
-          ${aMais.length ? `<div class="tabela-wrap"><table class="tabela">
-            <thead><tr><th>Quando</th><th>Lote</th><th>Peça</th><th class="num">Apontado</th><th class="num">Corrigido para</th><th>Quem apontou</th><th>Quem achou</th><th>Quem corrigiu</th></tr></thead>
-            <tbody>${aMais.map((r) => `<tr class="linha-lote" data-ciclo="${r.ciclo_id}"><td>${G.fmtDataHora(r.detectado_em)}</td><td class="mono">${G.esc(lc(r).codigo || '—')}</td><td>${G.esc(lc(r).codigo_peca || '—')}</td>
-              <td class="num">${G.esc(r.valor_errado)}</td><td class="num">${r.valor_correto ? `<strong>${G.esc(r.valor_correto)}</strong>` : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td>
-              <td>${G.esc(r.origem_responsavel || '—')} <span class="muted pequeno">${G.esc(G.setorNome(r.origem_setor))}</span></td><td>${G.esc(r.detectado_por)}</td><td>${G.esc(r.corrigido_por || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum "a mais" no período.</div>'}
+        <div class="secao"><h2>Peças a mais</h2><p class="muted pequeno">Chegou mais peça do que foi apontado. Só fica registrado (o lote encerra, ninguém corrige). Por peça, mostra se a Produção está apontando menos do que manda.</p>
+          ${aMais.length ? `<div class="tres">${tabelaGrupo('Por peça', aMaisPorPeca, previstoPorPeca).replace('Nenhuma perda.', 'Nenhuma.')}</div>
+          <div class="tabela-wrap" style="margin-top:12px"><table class="tabela">
+            <thead><tr><th>Quando</th><th>Lote</th><th>Peça</th><th>Cliente</th><th class="num">Apontado</th><th class="num">Chegou</th><th class="num">A mais</th><th>Quem apontou</th><th>Expedição</th></tr></thead>
+            <tbody>${aMais.map((c) => `<tr class="linha-lote" data-ciclo="${c.id}"><td>${G.fmtDataHora(c.expedicao_em)}</td><td class="mono">${G.esc(c.codigo)}</td><td>${G.esc(c.codigo_peca)}</td><td>${G.esc(c.cliente)}</td>
+              <td class="num">${G.fmtNum(c.quantidade)}</td><td class="num">${G.fmtNum(c.recebido)}</td><td class="num"><strong>+${G.fmtNum(c.excesso)}</strong></td>
+              <td>${G.esc((c.origem === 'externa' ? c.esmaltacao_por : c.producao_por) || '—')} <span class="muted pequeno">${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}</span></td><td>${G.esc(c.expedicao_por || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma peça a mais no período.</div>'}
         </div>
 
         <div class="secao"><h2>Pendências agora</h2><p class="muted pequeno">Em vermelho: há mais de ${limiteHoras} h esperando.</p>
@@ -153,8 +162,8 @@
             <thead><tr><th>Lote</th><th>Pendência</th><th>Peça</th><th>Cliente</th><th class="num">Peças</th><th>Com quem</th><th>Há quanto tempo</th></tr></thead>
             <tbody>${pendOrd.map((c) => {
               const t = desdePend(c), atrasado = t && agora - new Date(t).getTime() > limiteHoras * 3600000;
-              const qtd = c.status === 'pendente_justificativa' ? `falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}` : c.status === 'correcao_quantidade' ? `+${G.fmtNum(Math.max((c.recebido || 0) - c.quantidade, 0))}` : G.fmtNum(c.quantidade);
-              const quem = c.status === 'pendente_justificativa' ? 'Esmaltação' : c.status === 'correcao_quantidade' ? (c.origem === 'externa' ? 'Esmaltação' : 'Produção') : 'Produção';
+              const qtd = c.status === 'pendente_justificativa' ? `falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}` : G.fmtNum(c.quantidade);
+              const quem = c.status === 'pendente_justificativa' ? 'Retrabalho' : 'Produção';
               return `<tr class="linha-lote ${atrasado ? 'atrasado' : ''}" data-ciclo="${c.id}"><td class="mono">${G.esc(c.codigo)}</td><td>${G.seloStatus(c.status)}</td><td>${G.esc(c.codigo_peca)}</td><td>${G.esc(c.cliente)}</td>
                 <td class="num">${qtd}</td><td>${quem}</td><td>${atrasado ? '<strong style="color:#b91c1c">' : ''}${G.haQuanto(t)}${atrasado ? '</strong>' : ''}</td></tr>`;
             }).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma pendência agora.</div>'}

@@ -8,7 +8,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const PERFIS = ["producao", "esmaltacao", "expedicao", "pcp", "gerencia", "admin"];
+const PERFIS = ["producao", "esmaltacao", "expedicao", "retrabalho", "pcp", "gerencia", "admin"];
 const DOMINIO = "gaiolas.local";
 
 const cors = {

@@ -43,7 +43,8 @@ object Api {
 
     /** Código do Admin › Celulares → { token, setor, apelido } */
     fun parear(codigo: String): JSONObject =
-        JSONObject(rpc("gaiola_ativar_dispositivo", JSONObject().put("p_codigo", codigo)))
+        // p_app = true: o banco recusa o Retrabalho ("O Retrabalho não tem alarme.") antes de gastar o código
+        JSONObject(rpc("gaiola_ativar_dispositivo", JSONObject().put("p_codigo", codigo).put("p_app", true)))
 
     /** { setor, apelido, alarmes: [ {id, tipo, titulo, mensagem, gaiola, lote, toques, ...} ] } */
     fun alarmes(token: String): JSONObject =

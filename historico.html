@@ -175,7 +175,7 @@
         G.q(G.sb.from('gaiola_ciclos_resumo').select('*').eq('id', id).maybeSingle()),
         G.q(G.sb.from('gaiola_eventos').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_erros').select('*').eq('ciclo_id', id).order('detectado_em')),
-        G.q(G.sb.from('gaiola_justificativas').select('*').eq('ciclo_id', id).order('criado_em')),
+        G.q(G.sb.from('gaiola_justificativas').select('*, gaiola_motivos(nao_e_perda)').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_estoque_mov').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_folha_alteracoes').select('*').eq('ciclo_id', id).order('criado_em')),
         nomesCelulares(),
@@ -194,7 +194,7 @@
         const o = orig[k], f = c[k], dif = o != null && String(o) !== String(f);
         return `<tr><td>${G.esc(G.CAMPOS[k])}</td><td>${G.esc(o ?? '—')}</td><td class="${dif ? 'dif' : ''}">${G.esc(f ?? '—')}</td></tr>`;
       }).join('');
-      const aMais = Math.max((c.recebido || 0) - c.quantidade, 0);
+      const aMais = c.excesso || 0;   // registrado pela Expedição (só registro)
       const num = (rot, v, verm) => `<div class="${verm ? 'r' : ''}"><span>${rot}</span><b>${v}</b></div>`;
 
       conteudo.innerHTML = `<div class="pilha">
@@ -253,7 +253,7 @@
 
         ${justs.length ? `<div class="card"><div class="titulo-secao">Justificativas da falta</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Motivo</th><th class="num">Qtd</th><th>Obs.</th><th>Quem</th></tr></thead>
-          <tbody>${justs.map((j) => `<tr><td>${G.fmtDataHora(j.criado_em)}</td><td>${G.esc(j.motivo_nome)}</td><td class="num">${G.fmtNum(j.quantidade)}</td><td>${G.esc(j.obs || '—')}</td><td>${G.esc(j.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+          <tbody>${justs.map((j) => `<tr><td>${G.fmtDataHora(j.criado_em)}</td><td>${G.esc(j.motivo_nome)}${(j.gaiola_motivos || {}).nao_e_perda ? ' <span class="selo ok sem-ponto">não é perda</span>' : ''}</td><td class="num">${G.fmtNum(j.quantidade)}</td><td>${G.esc(j.obs || '—')}</td><td>${G.esc(j.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
 
         ${movs.length ? `<div class="card"><div class="titulo-secao">Estoque de sobras (sobra de embalagem, não é perda)</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Tipo</th><th class="num">Qtd</th><th>Motivo</th><th>Quem</th></tr></thead>

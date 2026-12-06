@@ -113,7 +113,7 @@
       <section class="pagina-telao p1 ativa" data-pag="0">
         <div class="bloco"><h2><span>Em esmaltação e aguardando embalagem</span><b data-n-vivo></b></h2><div class="linhas" data-vivo-lista></div></div>
         <div class="lateral">
-          <div class="bloco vermelho"><h2><span>Faltas e "a mais" pendentes</span><b data-n-pend></b></h2><div data-pend></div></div>
+          <div class="bloco vermelho"><h2><span>Faltas no Retrabalho</span><b data-n-pend></b></h2><div data-pend></div></div>
           <div class="bloco"><h2><span>Sobras no estoque</span><b data-n-sobras></b></h2><div data-sobras></div></div>
         </div>
       </section>
@@ -167,10 +167,10 @@
     async function carregar() {
       const inicio = `${G.hojeSP()}T00:00:00-03:00`;
       try {
-        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, esmaltacao_em, recebido_em, expedicao_em, total_embalado, sobra_gerada, recebido, falta, falta_justificada';
+        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, esmaltacao_em, recebido_em, expedicao_em, total_embalado, sobra_gerada, recebido, falta, falta_justificada, excesso';
         const [vivo, pend, hist, sobras] = await Promise.all([
           G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ['em_esmaltacao', 'aguardando_embalagem'])),
-          G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ['pendente_justificativa', 'correcao_quantidade'])),
+          G.q(G.sb.from('gaiola_ciclos').select(campos).eq('status', 'pendente_justificativa').order('expedicao_em')),
           G.q(G.sb.from('gaiola_ciclos').select(campos).gte('expedicao_em', inicio).order('expedicao_em', { ascending: false })),
           G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
         ]);
@@ -231,7 +231,7 @@
       const htmlPend = pend.length ? pend.map((c) => c.status === 'pendente_justificativa'
         ? `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}</span></div>`
         : `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">+${G.fmtNum(Math.max((c.recebido || 0) - c.quantidade, 0))} a mais</span></div>`).join('')
-        : '<div class="vazio-t">Nenhuma pendência.</div>';
+        : '<div class="vazio-t">Nenhuma falta esperando o Retrabalho.</div>';
       const bp = G.$('[data-pend]', app);
       if (bp._html !== htmlPend) { bp.innerHTML = htmlPend; bp._html = htmlPend; }
       G.$('.bloco.vermelho', app).style.opacity = pend.length ? '1' : '.6';
@@ -247,7 +247,7 @@
     function desenharHistorico() {
       const h = D.hist;
       const tot = (k) => h.reduce((s, c) => s + (Number(c[k]) || 0), 0);
-      const aMais = (c) => Math.max((c.recebido || 0) - c.quantidade, 0);
+      const aMais = (c) => c.excesso || 0;   // peças a mais registradas pela Expedição (só registro)
       const resumo = `<div>Lotes<b>${h.length}</b></div><div>Embalado<b>${G.fmtNum(tot('total_embalado'))}</b></div>
         <div>Sobra<b>${G.fmtNum(tot('sobra_gerada'))}</b></div><div>Falta<b style="color:${tot('falta') ? '#f87171' : '#fff'}">${G.fmtNum(tot('falta'))}</b></div>`;
       const rd = G.$('[data-resumo-dia]', app);

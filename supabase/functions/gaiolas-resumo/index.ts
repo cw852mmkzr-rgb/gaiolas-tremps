@@ -61,11 +61,16 @@ function montarTexto(tipo: string, d: Json, a: Json | null): string {
   }
   L.push(lp);
   if (d.perda.por_motivo?.length) L.push("Motivos: " + d.perda.por_motivo.map((x: Json) => `${x.motivo} ${n(x.pecas)}`).join(" · "));
-  if (d.recusas || d.a_mais) L.push(`Recusas: ${d.recusas} · "A mais": ${d.a_mais}`);
+  if (d.perda.recuperadas) L.push(`Recuperadas no Retrabalho (voltaram para o lote, não é perda): ${n(d.perda.recuperadas)} pç`);
+  if (d.recusas) L.push(`Recusas da Esmaltação: ${d.recusas}`);
+  if (d.a_mais) {
+    L.push(`*Peças a mais:* ${n(d.a_mais_pecas)} pç em ${d.a_mais} lote(s) (só registro)` +
+      (d.a_mais_por_peca?.length ? " — " + d.a_mais_por_peca.map((x: Json) => `${x.peca} +${n(x.pecas)}`).join(" · ") : ""));
+  }
   if (d.programado) L.push(`*Programado × realizado:* ${n(d.realizado)} de ${n(d.programado)} (${pct(d.realizado, d.programado)})`);
   const g = d.agora;
   L.push("");
-  L.push(`*Agora:* pátio ${n(g.patio_pecas)} pç brutas · faltas a justificar ${g.faltas_lotes} (${n(g.faltas_pecas)} pç) · correções ${g.correcoes} · parados há +${d.limites.parada_etapa_horas} h: ${g.parados}`);
+  L.push(`*Agora:* pátio ${n(g.patio_pecas)} pç brutas · faltas no Retrabalho ${g.faltas_lotes} (${n(g.faltas_pecas)} pç) · recusas a corrigir ${g.correcoes} · parados há +${d.limites.parada_etapa_horas} h: ${g.parados}`);
   if (d.sobras_paradas?.length) {
     L.push(`Sobras paradas há +${d.limites.sobra_parada_dias} dias: ` +
       d.sobras_paradas.slice(0, 3).map((s: Json) => `${s.peca} ${n(s.saldo)} pç (${s.dias} d)`).join(" · "));
@@ -80,7 +85,7 @@ async function analiseIA(tipo: string, d: Json, a: Json | null): Promise<string 
     `metas de robô nem de outra empresa. Escreva UM parágrafo curto (3 a 5 frases), em português brasileiro, analisando ` +
     `${tipo === "semanal" ? "a semana" : "o dia"} com base no contexto (periodo_atual e periodo_anterior). Destaque o que ` +
     `merece atenção (perda real, recusas, peças a mais, faltas sem justificar, lotes parados, sobras paradas) e um ponto ` +
-    `positivo se houver. Sobra de embalagem NÃO é perda. Use só os números do contexto, sem inventar, sem emojis, ` +
+    `positivo se houver. Sobra de embalagem NÃO é perda; peças "recuperadas" no Retrabalho também NÃO são perda. Faltas são justificadas pelo setor Retrabalho; peças a mais só ficam registradas (sinal de que a Produção apontou menos do que mandou). Use só os números do contexto, sem inventar, sem emojis, ` +
     `sem listas e sem título.`;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 25000);

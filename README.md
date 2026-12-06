@@ -19,7 +19,7 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 | `/folha.html` | PCP e Gerência veem; **só o Admin fecha** | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
 | `/pcp.html` | (fora do menu por enquanto) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado. Para voltar: `pronta: true` em `G.PAGINAS` (`shared.js`) |
 | `/historico.html?g=ART-0001` ou `?ciclo=…` | PCP e Gerência | Tudo de uma gaiola ou lote: original × final, números, tempos, foto da etiqueta azul, erros, justificativas, estoque e linha do tempo com o celular de cada ação |
-| `/perdas.html` | PCP e Gerência | Perda real por motivo/peça/cliente, erros de etiqueta (quem errou, deixou passar, achou e corrigiu), correções de "a mais" e pendências agora |
+| `/perdas.html` | PCP e Gerência | Perda real por motivo/peça/cliente ("Recuperadas" não entram), erros de etiqueta (quem errou, deixou passar, achou e corrigiu), peças a mais (só registro, por peça) e pendências agora |
 | `/relatorios.html` | PCP e Gerência | Período com comparação ao anterior, produção e tendência, ranking de peças, perdas e retrabalho, lead time, programado × realizado, sobras paradas, busca de peça, PDF e Excel |
 
 ## Primeiro acesso
@@ -32,7 +32,7 @@ Entre em `/admin.html` com o **usuário** (sem o `@gaiolas.local`) e o **PIN**.
 ## Criar usuário
 Admin → **Usuários** → **+ Novo usuário**: login, nome, PIN (o botão *Gerar* sugere um) e perfis.
 - **Cargo** (opcional, ex.: *Líder gabaritagem*): aparece embaixo do nome no topo, no lugar da lista de perfis. Só exibição; quem manda no acesso são os perfis. Fica em `gaiola_usuario_cargo` (`sql/cargo_usuario.sql`).
-- Operador: o perfil do setor (`Produção`, `Esmaltação`, `Expedição`), pode ter mais de um.
+- Operador: o perfil do setor (`Produção`, `Esmaltação`, `Expedição`, `Retrabalho`), pode ter mais de um.
 - `PCP` e `Gerência`: entram de qualquer aparelho, sem pareamento.
 - `Admin`: faz tudo.
 
@@ -46,7 +46,7 @@ Por dentro, cada celular pareado ganha uma conta interna (`cel-…`, perfil = se
 A Edge Function `gaiola-celular` (verify_jwt = false) troca o token do pareamento por uma sessão dessa conta. SQL em `sql/celular_sem_login.sql`.
 Usuário e PIN ficam só para PCP, Gerência e Admin (PC ou celular sem pareamento).
 
-1. Admin → **Celulares** → escolha o setor, dê um nome (ex.: *Esmaltação 01*) → **Gerar QR de ativação**.
+1. Admin → **Celulares** → escolha o setor (Produção, Esmaltação, Expedição ou Retrabalho), dê um nome (ex.: *Esmaltação 01*, *Retrabalho 01*) → **Gerar QR de ativação**. Computador (Expedição, Retrabalho): no site, "Parear este aparelho" embaixo do login e digitar o código.
 2. No celular do setor, aponte a câmera para o QR e abra o link **no Chrome** (o NFC só funciona no Chrome do Android).
 3. O celular mostra *"Celular pareado: Esmaltação 01"*. O QR vale 30 min e só pode ser usado uma vez.
 
@@ -67,11 +67,12 @@ Tag perdida ou danificada: **Situação**.
 **Excluir** (só Admin): gaiola com lote em andamento não pode; nunca usada é apagada; com lotes antigos sai da lista e não pode mais ser usada (lotes ficam no histórico; o código não é reaproveitado). `gaiola_excluir_gaiola`, `sql/excluir_gaiola.sql`. **Etiqueta** imprime o QR de reserva (60 × 40 mm), para quando a tag falhar.
 
 ## No celular do setor
-A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correções, faltas e "a mais" aparecem primeiro, em vermelho, com vibração e som.
+A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Recusas a corrigir aparecem primeiro, em vermelho, com vibração e som.
 **Ler gaiola** abre a etapa da vez. Se a gaiola estiver em outro setor, o celular só mostra os dados.
-- **Produção:** apontar (tocar em ESMALTAR ou JATEAR registra), liberar depois do jateamento, corrigir uma recusa e corrigir uma quantidade que chegou a mais.
-- **Esmaltação:** iniciar e recusar **só com a gaiola lida na mão** (tag NFC ou QR da etiqueta, pelo app ou abrindo direto pela tag/câmera do celular; tocar na lista ou digitar o número não libera), recusar marcando os campos errados, justificar falta (pode ser em partes) e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo.
-- **Expedição (computador):** não lê nada. Clica na gaiola da lista e escolhe **✓ Está tudo certo** (encerra o lote) ou **Teve algo errado** (quantas peças chegaram e/ou etiqueta errada + observação). Falta vai para a Esmaltação justificar (com alarme); a mais volta para quem apontou. Banco: `gaiola_expedicao_confirmar` (`sql/expedicao_confirmar.sql`). Parear o computador: no login, "Parear este aparelho" e digitar o código que o Admin mostra.
+- **Produção:** apontar (escolher ESMALTAR ou JATEAR e tocar em Confirmar), liberar depois do jateamento e corrigir uma recusa.
+- **Esmaltação:** iniciar e recusar **só com a gaiola lida na mão** (tag NFC ou QR da etiqueta, pelo app ou abrindo direto pela tag/câmera do celular; tocar na lista ou digitar o número não libera), recusar marcando os campos errados e registrar etiqueta azul (foto + dados → lote `EXT-…`). A fila do PCP aparece no topo. Não justifica mais falta (desde 05/12/2026 é o Retrabalho).
+- **Expedição (computador):** não lê nada. Clica na gaiola da lista e escolhe **✓ Está tudo certo** (encerra o lote) ou **Teve algo errado**: **Faltou peça** (quantas faltaram → vai para o Retrabalho justificar, sem alarme), **Veio peça a mais** (quantas → só fica registrado em `gaiola_ciclos.excesso` e o lote encerra; ninguém corrige) e/ou **etiqueta errada** (cliente/código + observação). Banco: `gaiola_expedicao_confirmar` (`sql/retrabalho.sql`). Parear o computador: no login, "Parear este aparelho" e digitar o código que o Admin mostra.
+- **Retrabalho (computador ou celular, sem NFC/QR):** abre direto na **fila do retrabalho**: os lotes com falta, do mais antigo para o mais novo, com previsto × chegou, quanto falta e há quanto tempo espera (desde a Expedição; vermelho depois de `justificativa_pendente_horas`). Tocar no lote abre o formulário de justificar (motivo + quantidade + obs., pode ser em partes). **Recuperadas (voltaram para o lote)** fica separado no topo, em verde: não é perda, soma no que chegou e baixa a falta. Sem alarme, sem som. Banco: `gaiola_retrabalho_justificar` (`sql/retrabalho.sql`).
 
 Sem internet aparece *"Sem conexão — nada foi registrado"*. A tela de sucesso só aparece com a resposta do banco.
 Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser registrado com ela.
@@ -83,7 +84,7 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 
 ## Alarmes entre setores (celular toca mesmo bloqueado)
 - **Recusa da Esmaltação → toca nos celulares da Produção.**
-- **Falta registrada pela Expedição (ou após corrigir quantidade) → toca nos celulares da Esmaltação.**
+- Falta registrada pela Expedição **não toca alarme**: vai para a fila do Retrabalho (desde 05/12/2026). O Retrabalho não tem alarme, e o app de alarme não pareia com ele.
 - O alarme repete a cada 2 min (até 1 h) até alguém do setor tocar em **"Recebido"**. Para sozinho se o problema for resolvido antes.
 - "Recebido" só confirma que viu. **Para corrigir uma recusa, a Produção precisa bipar a gaiola** (tag NFC ou QR da etiqueta de reserva). Pela lista ou pelo alarme, o celular mostra o que está errado e pede a leitura. Digitar o número não libera.
 - Com o app aberto aparece uma tela vermelha com som. Com o celular bloqueado chega uma notificação: tocar nela abre a gaiola e já conta como "Recebido".

@@ -75,6 +75,17 @@
     cancelada: { nome: 'Cancelada', cls: 'cinza' },
   };
   G.statusInfo = (s) => G.STATUS[s] || { nome: s || '—', cls: 'cinza' };
+
+  // Motivos que NÃO são perda (ex.: "Recuperadas (voltaram para o lote)", gaiola_motivos.nao_e_perda).
+  // Painéis e relatórios usam para tirar essas justificativas da perda real. Guarda por 5 min.
+  let _naoPerda = null, _naoPerdaEm = 0;
+  G.motivosNaoPerda = async () => {
+    if (_naoPerda && Date.now() - _naoPerdaEm < 300000) return _naoPerda;
+    const ls = await G.q(G.sb.from('gaiola_motivos').select('id').eq('nao_e_perda', true));
+    _naoPerda = new Set(ls.map((m) => m.id));
+    _naoPerdaEm = Date.now();
+    return _naoPerda;
+  };
   G.seloStatus = (s) => {
     const i = G.statusInfo(s);
     return `<span class="selo ${i.cls}">${G.esc(i.nome)}</span>`;
@@ -349,7 +360,7 @@
       if (e.acao === 'registrar_externa' && d.cliente) extra = `<div class="pequeno">${G.esc(d.cliente)} · ${G.esc(d.codigo_peca)} · ${G.fmtNum(d.quantidade)} pç</div>`;
       if (e.acao === 'recusar' && d.campos) extra = `<div class="pequeno">Campos: ${d.campos.map((k) => G.esc(G.CAMPOS[k] || k)).join(', ')}</div>`;
       if (e.acao === 'expedir') extra = `<div class="pequeno">Chegou ${G.fmtNum(d.recebido)} (embalado ${G.fmtNum(d.embalado_da_gaiola)} + sobra ${G.fmtNum(d.sobra_gerada)})${d.sobra_usada ? ` · usou ${G.fmtNum(d.sobra_usada)} do estoque` : ''}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}${d.excesso ? ` · a mais ${G.fmtNum(d.excesso)}` : ''}</div>`;
-      if (e.acao === 'justificar' && d.itens) extra = `<div class="pequeno">${d.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(d.total)} pç</div>`;
+      if (e.acao === 'justificar' && d.itens) extra = `<div class="pequeno">${d.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(d.total)} pç${d.recuperadas ? ` · ${G.fmtNum(d.recuperadas)} recuperadas (voltaram para o lote)` : ''}</div>`;
       if (e.acao === 'corrigir_quantidade') extra = `<div class="pequeno">Nova quantidade ${G.fmtNum(d.quantidade)}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}</div>`;
       if (e.acao === 'situacao_gaiola' && d.situacao) extra = `<div class="pequeno">Situação: ${G.esc(d.situacao)}</div>`;
       return `<li style="--cor:${['recusar', 'cancelar'].includes(e.acao) ? 'var(--vermelho)' : corSetor(e.setor)}">

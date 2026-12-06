@@ -23,7 +23,7 @@
     .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
     .barra .input { max-width: 280px; min-height: 40px; }
     .barra .espaco { flex: 1; }
-    .setores-escolha { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .setores-escolha { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
     .setores-escolha label { border: 2px solid var(--line-2); border-radius: var(--raio); padding: 14px 8px; text-align: center; font-weight: 700; cursor: pointer; user-select: none; }
     .setores-escolha input { position: absolute; opacity: 0; pointer-events: none; }
     .setores-escolha label:has(input:checked) { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c); }
@@ -53,7 +53,7 @@
     if (!eu) return;
 
     const D = { usuarios: [], dispositivos: [], gaiolas: [], ciclos: {}, clientes: [], pecas: [], embalagens: [], motivos: [] };
-    const SELO_PERFIL = { producao: 'producao', esmaltacao: 'esmaltacao', expedicao: 'expedicao', pcp: 'jateamento', gerencia: 'cinza', admin: '' };
+    const SELO_PERFIL = { producao: 'producao', esmaltacao: 'esmaltacao', expedicao: 'expedicao', retrabalho: 'retrabalho', pcp: 'jateamento', gerencia: 'cinza', admin: '' };
     const seloPerfil = (p) => `<span class="selo sem-ponto ${SELO_PERFIL[p] || ''}">${G.esc(G.PERFIS[p] || p)}</span>`;
     const seloSetor = (s) => `<span class="selo ${s}">${G.esc(G.setorNome(s))}</span>`;
     const ABAS = [
@@ -278,13 +278,13 @@
             <input class="input" data-apelido maxlength="60" placeholder="Nome do aparelho">
             <button class="btn btn-primario" data-gerar style="white-space:nowrap">Gerar QR de ativação</button>
           </div>
-          <p class="muted pequeno">O QR (e o código) vale 30 minutos e só pode ser usado uma vez. <strong>Celular:</strong> leia com a câmera e abra no Chrome (o NFC só funciona nele). <strong>Computador</strong> (ex.: Expedição): abra o site, toque em "Parear este aparelho" embaixo do login e digite o código.</p>
+          <p class="muted pequeno">O QR (e o código) vale 30 minutos e só pode ser usado uma vez. <strong>Celular:</strong> leia com a câmera e abra no Chrome (o NFC só funciona nele). <strong>Computador</strong> (ex.: Expedição, Retrabalho): abra o site, toque em "Parear este aparelho" embaixo do login e digite o código.</p>
         </div>
         <details class="card pilha app-alarme" style="margin-bottom:16px">
           <summary><strong>App de alarme para Android</strong> <span class="muted pequeno">— toca como despertador, mesmo bloqueado e no silencioso</span></summary>
           <ol class="pequeno" style="margin:0;padding-left:20px;display:grid;gap:6px;color:var(--ink-2)">
             <li>No celular Android, baixe o app pelo QR abaixo (ou pelo link) e instale. Se pedir, permita "instalar apps desta fonte".</li>
-            <li>Aqui em cima, gere um código para o setor (ex.: <em>Alarme Produção 01</em>) e digite no app em <strong>Parear</strong>.</li>
+            <li>Aqui em cima, gere um código para o setor (ex.: <em>Alarme Produção 01</em>) e digite no app em <strong>Parear</strong>. O Retrabalho não tem alarme.</li>
             <li>No app, libere os três itens da lista (notificações, tela cheia e bateria) e toque em <strong>Testar alarme</strong> com a tela bloqueada.</li>
           </ol>
           <div class="linha" style="align-items:center;gap:16px">
@@ -313,8 +313,8 @@
       sugerir();
 
       const desenhar = () => {
-        const ordem = { producao: 1, esmaltacao: 2, expedicao: 3 };
-        const lista = D.dispositivos.slice().sort((a, b) => ordem[a.setor] - ordem[b.setor] || a.apelido.localeCompare(b.apelido));
+        const ordem = { producao: 1, esmaltacao: 2, expedicao: 3, retrabalho: 4 };
+        const lista = D.dispositivos.slice().sort((a, b) => (ordem[a.setor] || 9) - (ordem[b.setor] || 9) || a.apelido.localeCompare(b.apelido));
         G.$('tbody', sec).innerHTML = lista.length ? lista.map((d) => `
           <tr class="${d.ativo ? '' : 'inativo'}">
             <td><strong>${G.esc(d.apelido)}</strong><span class="sub">pareado em ${G.fmtDataHora(d.criado_em)}</span></td>
@@ -403,9 +403,13 @@
         <div class="contagem num" data-conta>30:00</div>
         <div class="codigo-ativacao"><span>Código</span><b class="mono">${G.esc(r.codigo)}</b></div>
         <ol class="pequeno" style="text-align:left;margin:4px 0 0;padding-left:20px;color:var(--ink-2)">
-          <li><strong>Celular:</strong> abra a câmera, aponte para o QR e abra o link no Chrome.</li>
-          <li><strong>Computador:</strong> abra ${G.esc(G.SITE_URL.replace(/^https?:\/\//, ''))}, clique em "Parear este aparelho" (embaixo do login) e digite o código acima.</li>
-          <li>O aparelho mostra "Celular pareado: ${G.esc(nome)}" e não pede usuário nem PIN.</li>
+          ${setor === 'retrabalho'
+            ? `<li><strong>Computador:</strong> abra ${G.esc(G.SITE_URL.replace(/^https?:\/\//, ''))}, clique em "Parear este aparelho" (embaixo do login) e digite o código acima.</li>
+               <li><strong>Celular:</strong> aponte a câmera para o QR e abra o link.</li>
+               <li>O aparelho mostra "Aparelho pareado: ${G.esc(nome)}", não pede usuário nem PIN e abre direto na fila do Retrabalho. O Retrabalho não tem alarme.</li>`
+            : `<li><strong>Celular:</strong> abra a câmera, aponte para o QR e abra o link no Chrome.</li>
+               <li><strong>Computador:</strong> abra ${G.esc(G.SITE_URL.replace(/^https?:\/\//, ''))}, clique em "Parear este aparelho" (embaixo do login) e digite o código acima.</li>
+               <li>O aparelho mostra "Aparelho pareado: ${G.esc(nome)}" e não pede usuário nem PIN.</li>`}
         </ol>
       </div>`);
       const conta = G.$('[data-conta]', corpo);
@@ -840,7 +844,7 @@
       motivos: {
         titulo: 'Motivos de falta', tabela: 'gaiola_motivos', ordem: 'ordem', chave: 'nome',
         colunas: [
-          ['Ordem', (r) => `<span class="num">${r.ordem}</span>`], ['Motivo', (r) => `<strong>${G.esc(r.nome)}</strong>`],
+          ['Ordem', (r) => `<span class="num">${r.ordem}</span>`], ['Motivo', (r) => `<strong>${G.esc(r.nome)}</strong>${r.nao_e_perda ? ' <span class="selo ok sem-ponto" title="Volta para o lote: não entra como perda">não é perda</span>' : ''}`],
           ['Erro de produção', (r) => (r.erro_producao ? '<span class="selo vermelho sem-ponto">Sim</span>' : '<span class="muted">Não</span>')],
           ['Exige descrição', (r) => (r.exige_texto ? 'Sim' : '<span class="muted">Não</span>')],
         ],

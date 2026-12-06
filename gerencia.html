@@ -85,8 +85,8 @@
     const eu = await G.abrirPagina({ arq: 'gerencia.html', titulo: 'Painel geral', cabecalho: G.$('#cab'), conteudo: app, horasInativo: modoTV ? 0 : G.HORAS_INATIVO_PESSOAL });
     if (!eu) return;
 
-    const COR = { producao: '#3b82f6', jateamento: '#9ca3af', esmaltacao: '#f59e0b', expedicao: '#22c55e', vermelho: '#ef4444', roxo: '#a78bfa' };
-    const ATIVOS = ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem', 'correcao_quantidade', 'pendente_justificativa'];
+    const COR = { producao: '#3b82f6', jateamento: '#9ca3af', esmaltacao: '#f59e0b', expedicao: '#22c55e', vermelho: '#ef4444', roxo: '#a78bfa', retrabalho: '#8b5cf6' };
+    const ATIVOS = ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem', 'pendente_justificativa'];
     const ETAPAS = [
       { k: 'bruto', nome: 'Bruto', cor: COR.producao, st: ['disponivel_esmaltacao', 'correcao_producao'], ajuda: 'Disponível no estoque bruto, esperando a esmaltação' },
       { k: 'jateamento', nome: 'Jateamento', cor: COR.jateamento, st: ['aguardando_jateamento'], ajuda: 'Aguardando jateamento' },
@@ -147,7 +147,8 @@
       { k: 'embalado', rotulo: 'Embalado hoje', cor: COR.expedicao, sub: 'peças', lista: 'expedido' },
       { k: 'sobras', rotulo: 'Sobras no estoque', cor: COR.roxo, sub: 'peças', lista: 'sobras' },
       { k: 'perdas', rotulo: 'Perdas do dia', cor: COR.vermelho, sub: 'peças', lista: 'perdas' },
-      { k: 'pendencias', rotulo: 'Pendências', cor: COR.vermelho, sub: 'lotes', lista: 'pendencias' },
+      { k: 'retrabalho', rotulo: 'Retrabalho pendente', cor: COR.retrabalho, sub: 'peças', lista: 'retrabalho' },
+      { k: 'pendencias', rotulo: 'Recusas a corrigir', cor: COR.vermelho, sub: 'lotes', lista: 'pendencias' },
     ];
     G.$('[data-cards]', app).innerHTML = CARDS.map((c) => `
       <${c.lista ? 'button' : 'div'} class="kpi" style="--c:${c.cor}" data-card="${c.k}" ${c.lista ? `data-lista="${c.lista}"` : ''}>
@@ -169,14 +170,18 @@
       const inicio = `${hoje}T00:00:00-03:00`;
       try {
         const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_em, jateamento_liberado_em, esmaltacao_em, recebido_em, expedicao_em, total_embalado, recebido, falta, falta_justificada, sobra_gerada';
-        const [ativos, apontadosHoje, expedidosHoje, sobras, perdas] = await Promise.all([
+        const [ativos, apontadosHoje, expedidosHoje, sobras, justs, naoPerda] = await Promise.all([
           G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ATIVOS)),
           G.q(G.sb.from('gaiola_ciclos').select('quantidade, origem').eq('data_apontamento', hoje).neq('status', 'cancelada')),
           G.q(G.sb.from('gaiola_ciclos').select(campos).gte('expedicao_em', inicio)),
           G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
-          G.q(G.sb.from('gaiola_justificativas').select('motivo_nome, quantidade').gte('criado_em', inicio)),
+          G.q(G.sb.from('gaiola_justificativas').select('motivo_id, motivo_nome, quantidade').gte('criado_em', inicio)),
+          G.motivosNaoPerda(),
         ]);
-        D = { ativos, apontadosHoje, expedidosHoje, sobras, perdas };
+        // "Recuperadas" (nao_e_perda) voltam para o lote: não são perda
+        const perdas = justs.filter((j) => !naoPerda.has(j.motivo_id));
+        const recuperadas = justs.filter((j) => naoPerda.has(j.motivo_id));
+        D = { ativos, apontadosHoje, expedidosHoje, sobras, perdas, recuperadas };
         G.$('[data-erro]', app).classList.add('oculto');
         G.$('[data-vivo]', app).classList.remove('off');
         G.$('[data-vivo]', app).textContent = 'Ao vivo';
@@ -224,13 +229,19 @@
       setV('perdas', G.fmtNum(soma(perdas)));
       const porMotivo = new Map();
       perdas.forEach((p) => porMotivo.set(p.motivo_nome, (porMotivo.get(p.motivo_nome) || 0) + p.quantidade));
-      setDet('perdas', [...porMotivo.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Nenhuma perda justificada hoje</span>');
-      // Pendências
-      const corr = porStatus(['correcao_producao']), mais = porStatus(['correcao_quantidade']), faltas = porStatus(['pendente_justificativa']);
-      const nPend = corr.length + mais.length + faltas.length;
-      setV('pendencias', String(nPend));
-      setDet('pendencias', linhaDet('Faltas a justificar', `${faltas.length} · ${G.fmtNum(faltas.reduce((s, c) => s + (c.falta || 0) - (c.falta_justificada || 0), 0))} pç`) + linhaDet('Correções (recusa)', corr.length) + linhaDet('"A mais" a corrigir', mais.length));
-      G.$('[data-card="pendencias"]', app).classList.toggle('alerta', nPend > 0);
+      setDet('perdas', ([...porMotivo.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Nenhuma perda justificada hoje</span>')
+        + (D.recuperadas.length ? linhaDet('Recuperadas (não é perda)', G.fmtNum(soma(D.recuperadas))) : ''));
+      // Retrabalho pendente: faltas que a Expedição achou e o Retrabalho ainda não justificou
+      const faltas = porStatus(['pendente_justificativa']);
+      const pecasRet = faltas.reduce((s, c) => s + (c.falta || 0) - (c.falta_justificada || 0), 0);
+      setV('retrabalho', G.fmtNum(pecasRet));
+      setDet('retrabalho', linhaDet('Lotes', faltas.length) + (faltas.length ? linhaDet('Mais antigo', G.haQuanto(faltas.map((c) => c.expedicao_em).filter(Boolean).sort()[0])) : ''));
+      G.$('[data-card="retrabalho"]', app).classList.toggle('alerta', faltas.length > 0);
+      // Recusas a corrigir (Produção)
+      const corr = porStatus(['correcao_producao']);
+      setV('pendencias', String(corr.length));
+      setDet('pendencias', linhaDet('Recusadas pela Esmaltação', corr.length));
+      G.$('[data-card="pendencias"]', app).classList.toggle('alerta', corr.length > 0);
       // Funil
       ETAPAS.forEach((e) => {
         const ls = lotesDe(e.k);
@@ -272,7 +283,22 @@
       const k = c.dataset.lista;
       if (k === 'patio') return listaLotes('Estoque bruto', porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']));
       if (k === 'esmaltar') return listaLotes('A esmaltar', porStatus(['disponivel_esmaltacao']));
-      if (k === 'pendencias') return listaLotes('Pendências', porStatus(['correcao_producao', 'correcao_quantidade', 'pendente_justificativa']));
+      if (k === 'pendencias') return listaLotes('Recusas a corrigir', porStatus(['correcao_producao']));
+      if (k === 'retrabalho') {
+        // lista própria: previsto × chegou × falta, do mais antigo para o mais novo (desde a Expedição)
+        const ls = porStatus(['pendente_justificativa']).slice().sort((a, b) => String(a.expedicao_em).localeCompare(String(b.expedicao_em)));
+        return G.modal({
+          titulo: `Retrabalho pendente — ${ls.length} ${ls.length === 1 ? 'lote' : 'lotes'}`,
+          corpo: ls.length ? `<div class="lista-lotes">${ls.map((c) => `
+            <div class="linha-lote">
+              <div><strong>${G.esc(c.codigo)}</strong>${c.gaiola ? ` <span class="muted">· ${G.esc(c.gaiola)}</span>` : ''} ${c.origem === 'externa' ? '<span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}
+                <div class="muted">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)} · previsto ${G.fmtNum(c.quantidade)} × chegou ${G.fmtNum(c.recebido)}</div></div>
+              <div class="q">${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))} pç<div class="muted pequeno" style="font-weight:600">${G.haQuanto(c.expedicao_em)}</div></div>
+            </div>`).join('')}</div>` : '<div class="vazio">Nenhuma falta esperando o Retrabalho.</div>',
+          botoes: [{ texto: 'Fechar' }],
+          largo: true,
+        });
+      }
       if (k === 'sobras') {
         return G.modal({
           titulo: 'Sobras no estoque da Expedição',
@@ -286,7 +312,7 @@
         return G.modal({
           titulo: 'Perdas do dia por motivo',
           corpo: m.size ? `<div class="lista-lotes">${[...m.entries()].sort((a, b) => b[1] - a[1]).map(([k2, v]) => `<div class="linha-lote"><div>${G.esc(k2)}</div><div class="q">${G.fmtNum(v)} pç</div></div>`).join('')}</div>
-            <p class="muted pequeno" style="margin-top:10px">Perda real = faltas justificadas pela Esmaltação hoje. Sobra de embalagem não entra aqui.</p>` : '<div class="vazio">Nenhuma perda justificada hoje.</div>',
+            <p class="muted pequeno" style="margin-top:10px">Perda real = faltas justificadas pelo Retrabalho hoje. "Recuperadas" (voltaram para o lote) e sobra de embalagem não entram aqui.</p>` : '<div class="vazio">Nenhuma perda justificada hoje.</div>',
           botoes: [{ texto: 'Fechar' }],
         });
       }

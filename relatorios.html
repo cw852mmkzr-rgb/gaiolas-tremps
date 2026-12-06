@@ -111,17 +111,20 @@
       const tsIni = G.inicioDia(iniTudo), tsFim = G.inicioDia(G.somaDias(p.fim, 1));
       try {
         const lote = 'gaiola_ciclos(codigo, cliente, codigo_peca, quantidade, origem)';
-        const [prod, exped, justs, recusas, saldo, prog] = await Promise.all([
+        const [prod, exped, justsTodas, recusas, saldo, prog, naoPerda] = await Promise.all([
           G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, data_apontamento, cliente, codigo_peca, quantidade, quantidade_original, aberto_em')
             .gte('data_apontamento', iniTudo).lte('data_apontamento', p.fim).neq('status', 'cancelada')),
-          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada')
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada, excesso, producao_por, esmaltacao_por')
             .gte('expedicao_em', tsIni).lt('expedicao_em', tsFim)),
-          G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_nome, quantidade, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
+          G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_id, motivo_nome, quantidade, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
           G.todos(() => G.sb.from('gaiola_eventos').select(`id, criado_em, ciclo_id, motivo, ${lote}`).eq('acao', 'recusar').gte('criado_em', tsIni).lt('criado_em', tsFim)),
           G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
           G.todos(() => G.sb.from('gaiola_programacao_status').select('*').gte('data', p.ini).lte('data', p.fim)),
+          G.motivosNaoPerda(),
         ]);
         if (meu !== pedido) return;
+        // "Recuperadas" (nao_e_perda) voltaram para o lote: não são perda
+        const justs = justsTodas.filter((j) => !naoPerda.has(j.motivo_id));
         D = { prod, exped, justs, recusas, saldo, prog };
         G.$('[data-erro]', app).classList.add('oculto');
         desenhar();
@@ -204,12 +207,13 @@
     // ----------------------------------------------------------------
     function porChave(r, chave) {
       const m = new Map();
-      const g = (k) => { if (!m.has(k)) m.set(k, { nome: k, prod: 0, prodAnt: 0, gaiolas: 0, previstoExp: 0, perda: 0, recusas: 0, recusaPecas: 0, lead: [], embalado: 0 }); return m.get(k); };
+      const g = (k) => { if (!m.has(k)) m.set(k, { nome: k, prod: 0, prodAnt: 0, gaiolas: 0, previstoExp: 0, perda: 0, recusas: 0, recusaPecas: 0, lead: [], embalado: 0, aMais: 0, aMaisLotes: 0 }); return m.get(k); };
       const lc = (x) => x.gaiola_ciclos || {};
       r.at.prod.filter((c) => c.origem === 'interna').forEach((c) => { const x = g(c[chave]); x.prod += c.quantidade; x.gaiolas++; });
       r.an.prod.filter((c) => c.origem === 'interna').forEach((c) => { g(c[chave]).prodAnt += c.quantidade; });
       r.at.exped.forEach((c) => {
         const x = g(c[chave]); x.previstoExp += c.quantidade; x.embalado += c.total_embalado || 0;
+        if (c.excesso > 0) { x.aMais += c.excesso; x.aMaisLotes++; }
         if (c.aberto_em && c.expedicao_em) x.lead.push((new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000);
       });
       r.at.justs.forEach((j) => { g(lc(j)[chave] || '—').perda += j.quantidade; });
@@ -233,6 +237,7 @@
       const perda = soma(r.at.justs, 'quantidade'), perdaAnt = soma(r.an.justs, 'quantidade');
       const baseExp = soma(r.at.exped, 'quantidade'), baseExpAnt = soma(r.an.exped, 'quantidade');
       const sobra = soma(r.at.exped, 'sobra_gerada');
+      const aMais = soma(r.at.exped, 'excesso'), aMaisAnt = soma(r.an.exped, 'excesso');   // só registro (Expedição)
       const leadDe = (ls) => { const v = ls.filter((c) => c.aberto_em && c.expedicao_em).map((c) => (new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
       const lead = leadDe(r.at.exped), leadAnt = leadDe(r.an.exped);
       const pcts = (a, b) => (b ? (a / b) * 100 : 0);
@@ -270,6 +275,7 @@
           <div class="kpi-tile"><span>Embalado</span><b>${G.fmtNum(emb)}</b><small>${G.deltaHTML(emb, embAnt)}</small></div>
           <div class="kpi-tile"><span>Perda real</span><b>${G.fmtNum(perda)} <span class="muted" style="font-size:.9rem">${pct(perda, baseExp)}</span></b><small>${G.deltaHTML(pcts(perda, baseExp), pcts(perdaAnt, baseExpAnt), { maiorEhBom: false, fmt: (v) => v.toFixed(1).replace('.', ',') + '%' })}</small></div>
           <div class="kpi-tile"><span>Sobra de embalagem</span><b>${G.fmtNum(sobra)}</b><small>foi para o estoque — não é perda</small></div>
+          <div class="kpi-tile"><span>Peças a mais</span><b>${G.fmtNum(aMais)}</b><small>${r.at.exped.filter((c) => c.excesso > 0).length} lote(s) · ${G.deltaHTML(aMais, aMaisAnt, { maiorEhBom: false })}</small></div>
           <div class="kpi-tile"><span>Retrabalho (recusas)</span><b>${G.fmtNum(r.at.recusas.length)}</b><small>${G.deltaHTML(r.at.recusas.length, r.an.recusas.length, { maiorEhBom: false })}</small></div>
           <div class="kpi-tile"><span>Lead time médio</span><b>${horas(lead)}</b><small>apontamento → Expedição · ${G.deltaHTML(lead || 0, leadAnt || 0, { maiorEhBom: false, fmt: (v) => horas(v) })}</small></div>
         </div>
@@ -304,7 +310,7 @@
 
         <div class="secao">
           <h2>Perdas e retrabalho</h2>
-          <p class="muted pequeno">Perda real = faltas justificadas. % sobre o previsto dos lotes que chegaram na Expedição no período. Retrabalho = gaiolas recusadas pela Esmaltação. Sobra de embalagem não entra aqui.</p>
+          <p class="muted pequeno">Perda real = faltas justificadas pelo Retrabalho ("Recuperadas" não entram). % sobre o previsto dos lotes que chegaram na Expedição no período. Retrabalho = gaiolas recusadas pela Esmaltação. Sobra de embalagem não entra aqui.</p>
           <div class="duas">
             <div class="card">
               <h3><span>Perda real por motivo</span><small>${G.fmtNum(perda)} pç</small></h3>
@@ -321,6 +327,16 @@
               <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Cliente</th><th class="num">Perda</th><th class="num">% perda</th><th class="num">Recusas</th></tr></thead>
                 <tbody>${clientes.filter((x) => x.perda || x.recusas).sort((a, b) => b.perda - a.perda).map((x) => `<tr><td>${G.esc(x.nome)}</td><td class="num">${G.fmtNum(x.perda)}</td><td class="num">${pct(x.perda, x.previstoExp)}</td><td class="num">${x.recusas}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">—</td></tr>'}</tbody></table></div>
             </div>
+          </div>
+        </div>
+
+        <div class="secao">
+          <h2>Peças a mais</h2>
+          <p class="muted pequeno">Chegou na Expedição mais peça do que foi apontado. Só fica registrado (o lote encerra). Se uma peça aparece sempre aqui, a Produção pode estar apontando menos do que manda.</p>
+          <div class="card">
+            ${pecas.some((x) => x.aMais > 0) ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Peças a mais</th><th class="num">Lotes</th><th class="num">% do previsto</th><th></th></tr></thead>
+              <tbody>${pecas.filter((x) => x.aMais > 0).sort((a, b) => b.aMais - a.aMais).map((x, i, arr) => `<tr><td>${G.esc(x.nome)}</td><td class="num"><strong>+${G.fmtNum(x.aMais)}</strong></td><td class="num">${x.aMaisLotes}</td><td class="num">${pct(x.aMais, x.previstoExp)}</td><td class="barra">${barra(x.aMais, arr[0].aMais, COR.s1)}</td></tr>`).join('')}</tbody></table></div>`
+              : '<div class="vazio">Nenhuma peça a mais no período.</div>'}
           </div>
         </div>
 
@@ -455,12 +471,12 @@
         ]);
         aba('Produção por período', k.serie.map((s) => ({ Período: s.rotulo, 'Início': s.k, 'Peças brutas': s.v })));
         aba('Por peça', k.pecas.sort((a, b) => b.prod - a.prod).map((x) => ({ Peça: x.nome, Produção: x.prod, 'Produção anterior': x.prodAnt, Gaiolas: x.gaiolas, 'Previsto na Expedição': x.previstoExp,
-          Embalado: x.embalado, 'Perda real': x.perda, '% perda': x.previstoExp ? +((x.perda / x.previstoExp) * 100).toFixed(2) : '', Recusas: x.recusas, 'Peças recusadas': x.recusaPecas,
+          Embalado: x.embalado, 'Perda real': x.perda, '% perda': x.previstoExp ? +((x.perda / x.previstoExp) * 100).toFixed(2) : '', 'Peças a mais': x.aMais, Recusas: x.recusas, 'Peças recusadas': x.recusaPecas,
           'Lead time médio (h)': x.leadMedio != null ? +x.leadMedio.toFixed(1) : '', 'Lead time maior (h)': x.leadMax != null ? +x.leadMax.toFixed(1) : '' })));
         aba('Por cliente', k.clientes.sort((a, b) => b.prod - a.prod).map((x) => ({ Cliente: x.nome, Produção: x.prod, 'Produção anterior': x.prodAnt, 'Perda real': x.perda, Recusas: x.recusas, Embalado: x.embalado })));
         aba('Lotes apontados', k.r.at.prod.map((c) => ({ Lote: c.codigo, Data: c.data_apontamento, Origem: c.origem, Cliente: c.cliente, Peça: c.codigo_peca, Quantidade: c.quantidade, 'Quantidade original': c.quantidade_original, Status: G.statusInfo(c.status).nome })));
         aba('Lotes na Expedição', k.r.at.exped.map((c) => ({ Lote: c.codigo, 'Expedição em': G.fmtDataHora(c.expedicao_em), Cliente: c.cliente, Peça: c.codigo_peca, Previsto: c.quantidade, Embalado: c.total_embalado,
-          'Sobra usada': c.sobra_usada, 'Sobra gerada': c.sobra_gerada, Chegou: c.recebido, Falta: c.falta, 'A mais': Math.max((c.recebido || 0) - c.quantidade, 0),
+          'Sobra usada': c.sobra_usada, 'Sobra gerada': c.sobra_gerada, Chegou: c.recebido, Falta: c.falta, 'A mais': c.excesso || 0,
           'Lead time (h)': c.aberto_em ? +((new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000).toFixed(1) : '', Status: G.statusInfo(c.status).nome })));
         aba('Perda real', k.r.at.justs.map((j) => ({ Quando: G.fmtDataHora(j.criado_em), Lote: (j.gaiola_ciclos || {}).codigo, Cliente: (j.gaiola_ciclos || {}).cliente, Peça: (j.gaiola_ciclos || {}).codigo_peca, Motivo: j.motivo_nome, Peças: j.quantidade })));
         aba('Recusas', k.r.at.recusas.map((e) => ({ Quando: G.fmtDataHora(e.criado_em), Lote: (e.gaiola_ciclos || {}).codigo, Cliente: (e.gaiola_ciclos || {}).cliente, Peça: (e.gaiola_ciclos || {}).codigo_peca, Peças: (e.gaiola_ciclos || {}).quantidade, Motivo: e.motivo })));
