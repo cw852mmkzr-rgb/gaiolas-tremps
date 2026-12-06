@@ -127,6 +127,12 @@
     .campo-ia .input { border-color: var(--esmaltacao); background: #fffbeb; }
     .campo-ia > span::after { content: " · leitura automática, confira"; color: #b45309; font-weight: 600; }
     .destinos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    /* Produção: o toque só escolhe o destino; quem grava é o "Confirmar apontamento" */
+    .destinos.com-escolha .btn:not(.escolhido) { opacity: .4; }
+    .destinos .btn.escolhido { box-shadow: 0 0 0 4px var(--card), 0 0 0 7px currentColor; color: #fff; }
+    .destinos .btn-esmaltar.escolhido { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--esmaltacao); }
+    .destinos .btn-jatear.escolhido { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--jateamento); }
+    .btn-confirmar { margin-top: 14px; }
     .btn-esmaltar { background: var(--esmaltacao); border-color: var(--esmaltacao); color: #fff; }
     .btn-esmaltar:hover { background: #b45309; }
     .btn-jatear { background: var(--jateamento); border-color: var(--jateamento); color: #fff; }

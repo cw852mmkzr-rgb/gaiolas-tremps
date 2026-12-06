@@ -1286,16 +1286,34 @@
         ${campo({ k: 'quem_fez', rotulo: 'Quem fez a gaiola', lista: 'dl-nomes', max: 60 })}
         ${campo({ k: 'pre_inspecao_por', rotulo: 'Pré-inspeção aprovado por', lista: 'dl-nomes', max: 60 })}
         <p class="muted pequeno">Apontado por <strong>${G.esc(eu.nome)}</strong> · agora</p>
-        <div class="titulo-secao" style="margin-top:6px">Destino — toque para registrar</div>
-        <div class="destinos">
-          <button class="btn btn-grande btn-esmaltar" data-destino="esmaltar">ESMALTAR</button>
-          <button class="btn btn-grande btn-jatear" data-destino="jatear">JATEAR</button>
+        <div class="titulo-secao" style="margin-top:6px">Destino — escolha um</div>
+        <div class="destinos" data-destinos>
+          <button type="button" class="btn btn-grande btn-esmaltar" data-destino="esmaltar">ESMALTAR</button>
+          <button type="button" class="btn btn-grande btn-jatear" data-destino="jatear">JATEAR</button>
         </div>
+        <button type="button" class="btn btn-grande btn-primario btn-confirmar" data-confirmar>Confirmar apontamento</button>
       </div>`);
     const f = G.$('[data-form]', app);
     ligarClientePeca(f);
+    // O destino só é escolhido no toque; quem grava é o "Confirmar apontamento" (pedido 05/12).
+    let destino = null;
+    const bConfirmar = G.$('[data-confirmar]', f);
     G.$$('[data-destino]', f).forEach((b) => b.addEventListener('click', () => {
-      const destino = b.dataset.destino;
+      destino = b.dataset.destino;
+      G.$('[data-destinos]', f).classList.add('com-escolha');
+      G.$$('[data-destino]', f).forEach((x) => {
+        const sim = x === b;
+        x.classList.toggle('escolhido', sim);
+        x.setAttribute('aria-pressed', sim ? 'true' : 'false');
+        x.textContent = (sim ? '✓ ' : '') + x.dataset.destino.toUpperCase();
+      });
+      bConfirmar.textContent = `Confirmar apontamento → ${destino.toUpperCase()}`;
+      mostrarErro('');
+      G.vibrar(30);
+    }));
+    bConfirmar.addEventListener('click', () => {
+      if (!destino) { mostrarErro('Escolha o destino: ESMALTAR ou JATEAR.'); G.vibrar([60, 60, 60]); return; }
+      const b = bConfirmar;
       executar(b, async () => {
         const d = {
           cliente: exigir(val(f, 'cliente'), 'Cliente'),
@@ -1318,7 +1336,7 @@
         texto: destino === 'jatear' ? 'Fica bloqueada para a Esmaltação até a Produção ler a tag de novo e liberar.' : 'Já aparece para a Esmaltação.',
         detalhes: [['Gaiola', gaiola], ['Lote', d.lote || '—'], ['Cliente', d.cliente], ['Peça', d.peca], ['Quantidade', G.fmtNum(d.qtd)]],
       }));
-    }));
+    });
     setTimeout(() => { const i = G.$('[data-f="cliente"]', f); if (i) i.focus(); }, 100);
   }
 
