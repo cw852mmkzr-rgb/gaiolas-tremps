@@ -66,16 +66,22 @@
   }
 
   // Tela de sucesso: só é chamada depois que o banco respondeu OK.
-  function telaSucesso({ titulo, texto = '', detalhes = [], tipo = 'ok' }) {
+  // lote (opcional): o ciclo; aparece em cima com a PEÇA em destaque (G.cabecalhoLote) e
+  // Gaiola/Lote/Peça/Cliente saem da lista de detalhes.
+  function telaSucesso({ titulo, texto = '', detalhes = [], tipo = 'ok', lote = null }) {
     history.replaceState(null, '', location.pathname);
     C.tela = 'sucesso';
     window.scrollTo(0, 0);
     if (tipo === 'ok') { G.vibrar([80, 60, 160]); G.somFesta(); } else { G.vibrar([120, 80, 120]); G.bipe('ok'); }
+    const det = lote ? detalhes.filter(([k]) => !['Gaiola', 'Lote', 'Peça', 'Cliente'].includes(k)) : detalhes;
     app.innerHTML = `<div class="tela-centro">
       <div class="icone-grande ${tipo === 'ok' ? 'ok' : 'erro'}">${tipo === 'ok' ? '✓' : '!'}</div>
       <h1>${G.esc(titulo)}</h1>
       ${texto ? `<p style="max-width:420px;font-weight:600">${G.esc(texto)}</p>` : ''}
-      ${detalhes.length ? `<dl class="dados card" style="text-align:left;width:100%;max-width:420px">${detalhes.map(([k, v]) => `<dt>${G.esc(k)}</dt><dd>${G.esc(v)}</dd>`).join('')}</dl>` : ''}
+      ${lote || det.length ? `<div class="card" style="text-align:left;width:100%;max-width:420px">
+        ${lote ? G.cabecalhoLote(lote, { tamanho: 'medio' }) : ''}
+        ${det.length ? `<dl class="dados" ${lote ? 'style="margin-top:12px"' : ''}>${det.map(([k, v]) => `<dt>${G.esc(k)}</dt><dd>${G.esc(v)}</dd>`).join('')}</dl>` : ''}
+      </div>` : ''}
       <div class="acoes-rodape" style="width:100%;max-width:360px">
         ${semLeitura() ? '' : '<button class="btn btn-primario btn-grande" data-ler>Ler próxima gaiola</button>'}
         <button class="btn btn-grande ${semLeitura() ? 'btn-primario' : ''}" data-inicio>Voltar às pendências</button>
@@ -758,8 +764,17 @@
       <div class="alarme-caixa">
         <div class="alarme-sino" aria-hidden="true">!</div>
         <div class="alarme-tipo">${al.tipo === 'recusa' ? 'Recusa da Esmaltação' : 'Falta para justificar'}</div>
-        <h1 id="alarme-titulo">${G.esc(al.gaiola || al.lote)}</h1>
-        <p class="alarme-msg">${G.esc(al.mensagem)}</p>
+        ${(() => {
+          // A mensagem começa com "PEÇA · CLIENTE" (gatilho do banco): a peça vira o título e o lote fica pequeno.
+          const [l1, ...resto] = String(al.mensagem || '').split('\n');
+          const [peca, ...cli] = l1.split(' · ');
+          const temPeca = resto.length && cli.length;
+          return temPeca
+            ? `<h1 id="alarme-titulo">${G.esc(peca)}</h1><div class="alarme-sub">${G.esc(cli.join(' · '))}</div>
+               <div class="alarme-lote">${G.esc(al.gaiola ? `${al.gaiola}${al.lote ? ' · lote ' + String(al.lote).split('/')[1] : ''}` : al.lote || '')}</div>
+               <p class="alarme-msg">${G.esc(resto.join('\n'))}</p>`
+            : `<h1 id="alarme-titulo">${G.esc(al.gaiola || al.lote)}</h1><p class="alarme-msg">${G.esc(al.mensagem)}</p>`;
+        })()}
         <p class="alarme-quando">${G.esc(G.haQuanto(al.criado_em))}${al.criado_por ? ' · ' + G.esc(al.criado_por) : ''}${extra}</p>
         <button class="btn btn-grande alarme-abrir" data-abrir>Recebido — ver o que está errado</button>
         <button class="btn btn-grande alarme-vi" data-vi>Recebido</button>
@@ -903,14 +918,15 @@
     if (!box) return;
     let ls;
     try {
-      ls = await G.q(G.sb.from('gaiola_alarmes').select('id, tipo, titulo, setor_destino, criado_em, criado_por, visto_em, visto_por, toques, encerrado_em, encerrado_motivo, ciclo_id')
+      ls = await G.q(G.sb.from('gaiola_alarmes').select('id, tipo, titulo, setor_destino, criado_em, criado_por, visto_em, visto_por, toques, encerrado_em, encerrado_motivo, ciclo_id, gaiola_ciclos(codigo, gaiola, numero, origem, cliente, codigo_peca, data_apontamento)')
         .eq('origem_setor', setor).gte('criado_em', G.inicioDia(G.hojeSP())).order('criado_em', { ascending: false }).limit(8));
     } catch (_) { return; }
     if (C.tela !== 'inicio') return;
     box.classList.toggle('oculto', !ls.length);
+    const tipoAl = { recusa: 'Recusa', falta: 'Falta' };
     const html = ls.map((a) => `<button class="item-pend" data-ciclo="${a.ciclo_id}" style="--cor:${a.visto_em ? 'var(--expedicao)' : a.encerrado_em ? 'var(--jateamento)' : 'var(--vermelho)'}">
-      <div style="min-width:0"><div class="ip-cod" style="font-size:.95rem">${G.esc(a.titulo)}</div>
-        <div class="ip-sub">${statusAlarme(a)}</div></div>
+      <div style="min-width:0">${a.gaiola_ciclos ? G.cabecalhoLote(a.gaiola_ciclos, { tamanho: 'medio' }) : `<div class="ip-cod" style="font-size:.95rem">${G.esc(a.titulo)}</div>`}
+        <div class="ip-sub">${a.gaiola_ciclos ? `<strong>${G.esc(tipoAl[a.tipo] || 'Aviso')}</strong> · ` : ''}${statusAlarme(a)}</div></div>
       <div class="ip-dir"><span>${G.fmtHora(a.criado_em)}</span></div>
     </button>`).join('');
     const alvo = G.$('[data-enviados]', box);
@@ -956,14 +972,12 @@
     const vermelho = VERMELHOS.includes(it.status);
     let alerta = '';
     if (it.status === 'correcao_producao') alerta = 'Recusada pela Esmaltação — corrigir';
-    const titulo = it.gaiola ? `${it.gaiola}` : it.codigo;
     return `<button class="item-pend ${vermelho ? 'vermelho' : ''}" data-ciclo="${it.id}">
       <div style="min-width:0">
-        <div class="ip-cod">${G.esc(titulo)}${it.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</div>
-        <div class="ip-sub">${G.esc(it.cliente)} · ${G.esc(it.codigo_peca)} · ${G.fmtNum(it.quantidade)} pç</div>
-        ${alerta ? `<div class="ip-alerta">${G.esc(alerta)}</div>` : `<div class="muted pequeno">Lote ${G.esc(it.codigo)}</div>`}
+        ${G.cabecalhoLote(it, { tamanho: 'medio' })}
+        ${alerta ? `<div class="ip-alerta">${G.esc(alerta)}</div>` : ''}
       </div>
-      <div class="ip-dir">${G.seloStatus(it.status)}<span>${G.haQuanto(it.desde)}</span></div>
+      <div class="ip-dir"><span class="ip-qtd">${G.fmtNum(it.quantidade)} pç</span>${G.seloStatus(it.status)}<span>${G.haQuanto(it.desde)}</span></div>
     </button>`;
   }
 
@@ -972,11 +986,9 @@
   function htmlItemRetrabalho(it) {
     const horas = Number((C.ultimaPend && C.ultimaPend.pendente_horas) || 4);
     const atrasado = it.expedicao_em && Date.now() - new Date(it.expedicao_em).getTime() > horas * 3600000;
-    const titulo = it.gaiola ? `Lote ${it.codigo} · gaiola ${it.gaiola}` : `Lote ${it.codigo}`;
     return `<button class="item-pend ret-item ${atrasado ? 'vermelho' : ''}" data-ciclo="${it.id}">
       <div style="min-width:0">
-        <div class="ip-cod">${G.esc(titulo)}${it.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</div>
-        <div class="ip-sub">${G.esc(it.cliente)} · ${G.esc(it.codigo_peca)}</div>
+        ${G.cabecalhoLote(it, { tamanho: 'medio' })}
         <div class="ret-nums">Previsto <b>${G.fmtNum(it.quantidade)}</b> × chegou <b>${G.fmtNum(it.recebido)}</b>
           <span class="ret-falta">faltam ${G.fmtNum(it.falta_pendente)}</span></div>
       </div>
@@ -998,6 +1010,17 @@
     }
     if (C.tela !== 'inicio') return;
     erroBox.classList.add('oculto');
+    // Dia e número do lote para o cabeçalho (a pendência não traz): leitura simples, sem mudar o banco.
+    // Se falhar, a lista sai sem o dia.
+    const ids = (r.itens || []).map((i) => i.id);
+    if (ids.length) {
+      try {
+        const extra = await G.q(G.sb.from('gaiola_ciclos').select('id, data_apontamento, numero, aberto_em').in('id', ids));
+        const m = new Map(extra.map((x) => [x.id, x]));
+        r.itens.forEach((i) => Object.assign(i, m.get(i.id) || {}));
+      } catch (_) {}
+      if (C.tela !== 'inicio') return;
+    }
     C.ultimaPend = r;
     desenharPendencias();
   }
@@ -1017,7 +1040,7 @@
       if (novos.length) {
         G.vibrar([300, 120, 300, 120, 300]);
         G.bipe('erro');
-        G.toast(`Nova pendência: ${novos[0].gaiola || novos[0].codigo} — ${G.statusInfo(novos[0].status).nome}`, 'erro', 6000);
+        G.toast(`Nova pendência: ${novos[0].codigo_peca} · ${novos[0].cliente} — ${G.statusInfo(novos[0].status).nome}`, 'erro', 6000);
       }
     }
     C.conhecidos = ids;
@@ -1182,8 +1205,8 @@
     return `<div class="card pilha">
       <div class="cab-gaiola">
         <div style="min-width:0">
-          <div class="codigo-gaiola">${G.esc(codGaiola || (c && (c.gaiola || c.codigo)) || '')}</div>
-          ${c ? `<div class="muted">Lote ${G.esc(c.codigo)}${c.origem === 'externa' ? ' · <strong>EXTERNA</strong>' : ''}</div>` : ''}
+          ${c ? G.cabecalhoLote(c, { tamanho: 'grande' })
+            : `<div class="lote-cab lote-grande"><div class="lote-peca">Gaiola vazia</div><div><span class="lote-cod">${G.esc(codGaiola || '')}</span></div></div>`}
         </div>
         <div style="text-align:right;flex:none">
           ${G.seloStatus(status)}
@@ -1388,7 +1411,8 @@
       }, (d) => ({
         titulo: destino === 'jatear' ? 'Gaiola apontada → JATEAR' : 'Gaiola apontada → ESMALTAR',
         texto: destino === 'jatear' ? 'Fica bloqueada para a Esmaltação até a Produção ler a tag de novo e liberar.' : 'Já aparece para a Esmaltação.',
-        detalhes: [['Gaiola', gaiola], ['Lote', d.lote || '—'], ['Cliente', d.cliente], ['Peça', d.peca], ['Quantidade', G.fmtNum(d.qtd)]],
+        detalhes: [['Quantidade', G.fmtNum(d.qtd)]],
+        lote: { codigo_peca: d.peca, cliente: d.cliente, gaiola, codigo: d.lote, data_apontamento: G.hojeSP(), origem: 'interna' },
       }));
     });
     setTimeout(() => { const i = G.$('[data-f="cliente"]', f); if (i) i.focus(); }, 100);
@@ -1405,7 +1429,7 @@
     const b = G.$('[data-liberar]', app);
     b.addEventListener('click', () => executar(b,
       () => G.rpc('gaiola_producao_liberar_jateamento', { p_token: G.token(), p_gaiola: c.gaiola }),
-      { titulo: 'Liberada para esmaltar', texto: 'Já aparece para a Esmaltação.', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo], ['Peça', c.codigo_peca]] }));
+      { titulo: 'Liberada para esmaltar', texto: 'Já aparece para a Esmaltação.', lote: c, detalhes: [['Quantidade', G.fmtNum(c.quantidade)]] }));
   }
 
   // ---------------- PRODUÇÃO: corrigir após recusa ----------------
@@ -1459,7 +1483,7 @@
         p_justificativa: val(f, 'justificativa') || null,
       });
       G.guardarNomes(quem, pre);
-    }, { titulo: 'Corrigida', texto: 'A gaiola voltou para a Esmaltação.', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
+    }, { titulo: 'Corrigida', texto: 'A gaiola voltou para a Esmaltação.', lote: c }));
   }
 
   // ---------------- PRODUÇÃO ou ESMALTAÇÃO: corrigir quantidade (chegou a mais) ----------------
@@ -1493,7 +1517,7 @@
     const bi = G.$('[data-iniciar]', app);
     bi.addEventListener('click', () => executar(bi,
       () => G.rpc('gaiola_esmaltacao_iniciar', { p_token: G.token(), p_gaiola: null, p_ciclo: c.id }),
-      { titulo: 'Esmaltação iniciada', texto: 'Já aparece no telão da Expedição.', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo], ['Peça', c.codigo_peca], ['Quantidade', G.fmtNum(c.quantidade)]] }));
+      { titulo: 'Esmaltação iniciada', texto: 'Já aparece no telão da Expedição.', lote: c, detalhes: [['Quantidade', G.fmtNum(c.quantidade)]] }));
     G.$('[data-recusar]', app).addEventListener('click', () => formRecusar(c));
   }
 
@@ -1515,7 +1539,7 @@
       const campos = G.$$('.campos-recusa input:checked', f).map((i) => i.value);
       if (!campos.length) throw new Error('Marque pelo menos um campo errado.');
       return G.rpc('gaiola_esmaltacao_recusar', { p_token: G.token(), p_gaiola: c.gaiola, p_campos: campos, p_motivo: exigir(val(f, 'motivo'), 'Motivo') });
-    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir. Os celulares da Produção estão sendo alarmados até alguém tocar em "Recebido".', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
+    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir. Os celulares da Produção estão sendo alarmados até alguém tocar em "Recebido".', lote: c }));
   }
 
   // ---------------- ESMALTAÇÃO: justificar falta ----------------
@@ -1589,12 +1613,12 @@
       if (soma > pend) throw new Error(`A soma (${soma}) passou da falta pendente (${pend}).`);
       return G.rpc('gaiola_retrabalho_justificar', { p_token: G.token(), p_ciclo: c.id, p_itens: itens });
     }, (r) => {
-      const det = [['Lote', c.codigo]];
+      const det = [];
       if (r.recuperadas) det.push(['Recuperadas (voltaram)', G.fmtNum(r.recuperadas)]);
       if (r.perda) det.push(['Perda justificada agora', G.fmtNum(r.perda)]);
       return r.status === 'encerrada'
-        ? { titulo: 'Falta justificada', texto: 'Justificado 100% — lote encerrado.', detalhes: det }
-        : { tipo: 'atencao', titulo: 'Justificativa enviada', texto: `Ainda faltam ${G.fmtNum(r.pendente)} peças para justificar.`, detalhes: det };
+        ? { titulo: 'Falta justificada', texto: 'Justificado 100% — lote encerrado.', lote: c, detalhes: det }
+        : { tipo: 'atencao', titulo: 'Justificativa enviada', texto: `Ainda faltam ${G.fmtNum(r.pendente)} peças para justificar.`, lote: c, detalhes: det };
     }));
   }
 
@@ -1716,7 +1740,7 @@
         p_token: G.token(), p_cliente: d.cliente, p_codigo_peca: d.peca, p_quantidade: d.qtd, p_foto_etiqueta: caminho, p_ia_leitura: ia,   // guarda o que a IA leu, para comparar com o que foi confirmado
       });
       return { ...d, ...r };
-    }, (r) => ({ titulo: `Lote ${r.codigo} registrado`, texto: 'Já está em esmaltação e aparece para a Expedição.', detalhes: [['Lote', r.codigo], ['Cliente', r.cliente], ['Peça', r.peca], ['Quantidade', G.fmtNum(r.qtd)]] })));
+    }, (r) => ({ titulo: 'Etiqueta azul registrada', texto: 'Já está em esmaltação e aparece para a Expedição.', lote: { codigo_peca: r.peca, cliente: r.cliente, codigo: r.codigo, origem: 'externa', data_apontamento: G.hojeSP() }, detalhes: [['Quantidade', G.fmtNum(r.qtd)]] })));
   }
 
   // ---------------- EXPEDIÇÃO: receber e registrar ----------------
@@ -1767,15 +1791,15 @@
     let modoQtd = 'certa';   // 'falta' | 'mais' | 'certa'
 
     const sucesso = (r) => {
-      const det = [['Lote', c.codigo], ['Chegou', G.fmtNum(r.recebido) + ' pç'], ['Previsto', G.fmtNum(c.quantidade) + ' pç']];
-      if (c.origem === 'interna' && c.gaiola) det.push(['Gaiola', `${c.gaiola} ficou disponível`]);
+      const det = [['Chegou', G.fmtNum(r.recebido) + ' pç'], ['Previsto', G.fmtNum(c.quantidade) + ' pç']];
+      if (c.origem === 'interna' && c.gaiola) det.push(['Gaiola livre', `${c.gaiola} já pode ser usada`]);
       if (r.status === 'pendente_justificativa') {
-        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para o Retrabalho justificar.', detalhes: det };
+        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para o Retrabalho justificar.', lote: c, detalhes: det };
       }
       if (r.excesso > 0) {
-        return { titulo: `Registrado: ${G.fmtNum(r.excesso)} peças a mais`, texto: 'Só fica registrado. O lote foi encerrado.', detalhes: det };
+        return { titulo: `Registrado: ${G.fmtNum(r.excesso)} peças a mais`, texto: 'Só fica registrado. O lote foi encerrado.', lote: c, detalhes: det };
       }
-      return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', detalhes: det };
+      return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', lote: c, detalhes: det };
     };
 
     // Tudo certo: chegou exatamente o previsto e a etiqueta confere.

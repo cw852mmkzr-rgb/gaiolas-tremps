@@ -147,6 +147,40 @@
   G.somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   G.inicioDia = (iso) => `${iso}T00:00:00-03:00`;   // São Paulo não tem horário de verão desde 2019
   G.diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
+
+  // ------------------------------------------------------------------
+  // Cabeçalho de lote (pedido 05/12/2026, "peça em destaque"): o que importa para quem usa é
+  // a PEÇA, depois cliente e dia. Lote/gaiola ficam pequenos, em cinza e mono (a gaiola é
+  // identificada pelo NFC). Usar em todas as telas no lugar de c.codigo / c.gaiola como título.
+  // ------------------------------------------------------------------
+  // Dia do lote: "hoje", "ontem" ou "05/12" (data_apontamento; sem ela, o dia de aberto_em)
+  G.diaCurto = (c) => {
+    const iso = c && (c.data_apontamento || (c.aberto_em ? new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(c.aberto_em)) : null));
+    if (!iso) return '';
+    const hoje = G.hojeSP();
+    if (iso === hoje) return 'hoje';
+    if (iso === G.somaDias(hoje, -1)) return 'ontem';
+    const [, m, d] = iso.split('-');
+    return `${d}/${m}`;
+  };
+  // "ART-0003 · lote 1" (interna) ou "EXT-000001" (externa)
+  G.loteCurto = (c) => {
+    if (!c) return '';
+    const n = c.numero || (String(c.codigo || '').split('/')[1] || '');
+    return c.gaiola ? `${c.gaiola}${n ? ` · lote ${n}` : ''}` : String(c.codigo || '');
+  };
+  // tamanho: 'grande' (tela do lote), 'medio' (listas e cartões), 'linha' (tabelas: tudo numa linha)
+  G.cabecalhoLote = (c, { tamanho = 'medio', lote = true } = {}) => {
+    if (!c) return '';
+    const dia = G.diaCurto(c);
+    const sub = [c.cliente, dia].filter(Boolean).map(G.esc).join(' · ');
+    const ext = c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EXTERNA</span>' : '';
+    const cod = lote ? `<span class="lote-cod">${G.esc(G.loteCurto(c))}${ext}</span>` : '';
+    if (tamanho === 'linha') {
+      return `<span class="lote-cab lote-linha"><strong class="lote-peca">${G.esc(c.codigo_peca || '—')}</strong>${sub ? ` <span class="lote-sub">${sub}</span>` : ''}${cod ? ` ${cod}` : ''}</span>`;
+    }
+    return `<div class="lote-cab lote-${tamanho}"><div class="lote-peca">${G.esc(c.codigo_peca || '—')}</div>${sub ? `<div class="lote-sub">${sub}</div>` : ''}${cod ? `<div>${cod}</div>` : ''}</div>`;
+  };
   // Períodos dos relatórios, com o período anterior equivalente para comparar
   G.periodo = (tipo, iniP, fimP) => {
     const hoje = G.hojeSP();
