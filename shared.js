@@ -243,6 +243,44 @@
     } catch (_) {}
   };
 
+  // Som animado da confirmação (tela verde): arpejo subindo Dó-Mi-Sol-Dó + acorde final com brilho.
+  G.somFesta = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      G._audio = G._audio || new Ctx();
+      const a = G._audio;
+      if (a.state === 'suspended') a.resume();
+      const t0 = a.currentTime + 0.03;
+      const nota = (freq, ini, dur, vol = 0.22, forma = 'triangle') => {
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = forma;
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t0 + ini);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + ini + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + ini + dur);
+        o.connect(g).connect(a.destination);
+        o.start(t0 + ini);
+        o.stop(t0 + ini + dur + 0.02);
+      };
+      [523.25, 659.25, 783.99].forEach((f, i) => nota(f, i * 0.09, 0.2));      // Dó5 Mi5 Sol5
+      [1046.5, 1318.5, 1568].forEach((f) => nota(f, 0.27, 0.7, 0.13));         // acorde Dó6 final
+      nota(2093, 0.33, 0.35, 0.05, 'sine');                                      // brilho
+    } catch (_) {}
+  };
+
+  // iPhone/Android só liberam som depois de um toque: destrava o áudio no 1º toque da página.
+  const destravarAudio = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      G._audio = G._audio || new Ctx();
+      if (G._audio.state === 'suspended') G._audio.resume();
+    } catch (_) {}
+  };
+  document.addEventListener('pointerdown', destravarAudio, { passive: true });
+  document.addEventListener('touchstart', destravarAudio, { passive: true });
+
   // ------------------------------------------------------------------
   // Banco: erros em português, sem rede = nada registrado
   // ------------------------------------------------------------------

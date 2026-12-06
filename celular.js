@@ -68,7 +68,7 @@
     history.replaceState(null, '', location.pathname);
     C.tela = 'sucesso';
     window.scrollTo(0, 0);
-    if (tipo === 'ok') { G.vibrar(120); G.bipe('ok'); } else { G.vibrar([120, 80, 120]); G.bipe('ok'); }
+    if (tipo === 'ok') { G.vibrar([80, 60, 160]); G.somFesta(); } else { G.vibrar([120, 80, 120]); G.bipe('ok'); }
     app.innerHTML = `<div class="tela-centro">
       <div class="icone-grande ${tipo === 'ok' ? 'ok' : 'erro'}">${tipo === 'ok' ? '✓' : '!'}</div>
       <h1>${G.esc(titulo)}</h1>
@@ -86,7 +86,7 @@
   }
 
   // Tela verde cheia com o ✓ se desenhando (estilo "compra aprovada"), por cima da tela de
-  // detalhes, que já está pronta embaixo. Some sozinha em ~2 s; tocar pula. Pedido 05/12/2026.
+  // detalhes, que já está pronta embaixo. Some sozinha em 5 s (com som animado); tocar pula. Pedido 05/12/2026.
   function festaOk(titulo) {
     G.$$('.festa-ok').forEach((x) => x.remove());
     const el = G.el(`<div class="festa-ok" role="status" aria-live="polite">
@@ -106,7 +106,7 @@
       setTimeout(() => el.remove(), 320);
     };
     el.addEventListener('click', sair);
-    setTimeout(sair, 2100);
+    setTimeout(sair, 5000);
   }
   // Expedição (computador) não lê gaiola: escolhe da lista.
   function semLeitura() { const d = G.dispositivo(); return !!(d && d.setor === 'expedicao'); }
