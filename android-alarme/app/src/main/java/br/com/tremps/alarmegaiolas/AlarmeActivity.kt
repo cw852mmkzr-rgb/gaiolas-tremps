@@ -16,7 +16,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Tela cheia vermelha por cima do bloqueio, com o botão VI. */
+/** Tela cheia vermelha por cima do bloqueio, com o botão RECEBIDO. */
 class AlarmeActivity : Activity() {
 
     companion object {
@@ -86,9 +86,9 @@ class AlarmeActivity : Activity() {
         }
         tela.addView(tMsg)
         bVi = Button(this).apply {
-            text = "VI"
+            text = "RECEBIDO"
             setTextColor(Color.parseColor("#7F1D1D"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.WHITE) }
             setOnClickListener { tocouVi() }
@@ -99,7 +99,7 @@ class AlarmeActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, 0)
-            text = "Toque em VI para parar o alarme em todos os celulares do setor."
+            text = "Toque em RECEBIDO para parar o alarme em todos os celulares do setor."
         }
         tela.addView(tStatus)
         setContentView(tela)
@@ -118,7 +118,7 @@ class AlarmeActivity : Activity() {
         tTitulo.text = (i.getStringExtra("titulo") ?: "Alarme") + if (gaiola.isNotEmpty() && gaiola != "TESTE") "\n$gaiola" else ""
         tMsg.text = i.getStringExtra("mensagem").orEmpty()
         bVi.isEnabled = true
-        bVi.text = "VI"
+        bVi.text = "RECEBIDO"
     }
 
     private fun tocouVi() {
@@ -141,9 +141,9 @@ class AlarmeActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    tStatus.text = (e.message ?: "Erro") + " — toque em VI de novo."
+                    tStatus.text = (e.message ?: "Erro") + " — toque em RECEBIDO de novo."
                     bVi.isEnabled = true
-                    bVi.text = "VI"
+                    bVi.text = "RECEBIDO"
                 }
             }
         }.start()
@@ -151,7 +151,7 @@ class AlarmeActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // voltar não fecha o alarme: só o VI
+        // voltar não fecha o alarme: só o RECEBIDO
     }
 
     override fun onDestroy() {

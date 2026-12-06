@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
 
   const payload = JSON.stringify({
     titulo: al.titulo,
-    corpo: al.mensagem + (al.toques > 1 ? ` (${al.toques}º aviso — ninguém tocou em "Vi" ainda)` : ""),
+    corpo: al.mensagem + (al.toques > 1 ? ` (${al.toques}º aviso — ninguém tocou em "Recebido" ainda)` : ""),
     url: `/?ciclo=${al.ciclo_id}&alarme=${al.id}`,
     tag: `alarme-${al.id}`,
     alarme_id: al.id,

@@ -263,7 +263,7 @@
           <thead><tr><th>Enviado</th><th>Alarme</th><th>Para</th><th>Situação</th></tr></thead>
           <tbody>${alarmes.map((a) => `<tr><td>${G.fmtDataHora(a.criado_em)}${a.criado_por ? `<span class="muted pequeno" style="display:block">${G.esc(a.criado_por)}</span>` : ''}</td><td>${G.esc(a.titulo)}</td>
             <td>${G.esc(G.setorNome(a.setor_destino))}</td>
-            <td>${a.visto_em ? `<span class="selo ok">Visto</span> ${G.esc(a.visto_por || '')} · ${G.fmtDataHora(a.visto_em)}` : a.encerrado_em ? `<span class="selo cinza">Encerrado</span> ${G.esc(a.encerrado_motivo || '')}` : `<span class="selo vermelho">Ninguém viu ainda</span> tocou ${a.toques}x`}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+            <td>${a.visto_em ? `<span class="selo ok">Recebido</span> ${G.esc(a.visto_por || '')} · ${G.fmtDataHora(a.visto_em)}` : a.encerrado_em ? `<span class="selo cinza">Encerrado</span> ${G.esc(a.encerrado_motivo || '')}` : `<span class="selo vermelho">Ninguém recebeu ainda</span> tocou ${a.toques}x`}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
 
         ${alts.length ? `<div class="card"><div class="titulo-secao">Alterações depois do fechamento da folha</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Campo</th><th>De → Para</th><th>Justificativa</th><th>Quem</th></tr></thead>

@@ -139,7 +139,7 @@
     if (eu && G.token()) iniciarAlarmes();
     if (eu) ligarRealtime();   // mudanças chegam ao vivo em qualquer tela, não só no início
 
-    // Abriu pela notificação do alarme: conta como "Vi"
+    // Abriu pela notificação do alarme: conta como "Recebido"
     if (p.get('alarme')) {
       const idAlarme = Number(p.get('alarme'));
       const q = new URLSearchParams(location.search);
@@ -147,7 +147,7 @@
       history.replaceState(null, '', q.toString() ? '?' + q : location.pathname);
       if (eu && G.token() && idAlarme) {
         G.rpc('gaiola_alarme_visto', { p_token: G.token(), p_id: idAlarme })
-          .then(() => { G.toast('Alarme marcado como visto.', 'ok'); verificarAlarmes(); }, () => {});
+          .then(() => { G.toast('Alarme recebido.', 'ok'); verificarAlarmes(); }, () => {});
       }
     }
 
@@ -681,7 +681,7 @@
 
   // =================================================================
   // ALARMES ENTRE SETORES
-  //   Recusa -> Produção · Falta -> Esmaltação. Toca até alguém tocar em "Vi".
+  //   Recusa -> Produção · Falta -> Esmaltação. Toca até alguém tocar em "Recebido".
   // =================================================================
   const A = { ligado: false, aberto: null, el: null, timer: null, lista: [] };
 
@@ -728,8 +728,8 @@
         <h1 id="alarme-titulo">${G.esc(al.gaiola || al.lote)}</h1>
         <p class="alarme-msg">${G.esc(al.mensagem)}</p>
         <p class="alarme-quando">${G.esc(G.haQuanto(al.criado_em))}${al.criado_por ? ' · ' + G.esc(al.criado_por) : ''}${extra}</p>
-        <button class="btn btn-grande alarme-abrir" data-abrir>Vi — ver o que está errado</button>
-        <button class="btn btn-grande alarme-vi" data-vi>Vi</button>
+        <button class="btn btn-grande alarme-abrir" data-abrir>Recebido — ver o que está errado</button>
+        <button class="btn btn-grande alarme-vi" data-vi>Recebido</button>
       </div>
     </div>`);
     document.body.appendChild(el);
@@ -748,7 +748,7 @@
         return;
       }
       fecharAlarme();
-      G.toast('Registrado: você viu o alarme.', 'ok');
+      G.toast('Registrado: alarme recebido.', 'ok');
       if (abrir) irPara('ciclo=' + encodeURIComponent(al.ciclo_id));
       else setTimeout(verificarAlarmes, 300);
     };
@@ -862,7 +862,7 @@
     });
   }
 
-  // Quem mandou vê se chegou: avisos do setor hoje, com "visto por"
+  // Quem mandou vê se chegou: avisos do setor hoje, com "recebido por"
   async function carregarEnviados(setor) {
     const box = G.$('[data-enviados-box]', app);
     if (!box) return;
@@ -883,9 +883,9 @@
   }
   function statusAlarme(a) {
     const para = a.setor_destino === 'producao' ? 'Produção' : a.setor_destino === 'esmaltacao' ? 'Esmaltação' : 'Expedição';
-    if (a.visto_em) return `✓ Visto por <strong>${G.esc(a.visto_por || '—')}</strong> às ${G.fmtHora(a.visto_em)} (${para})`;
+    if (a.visto_em) return `✓ Recebido por <strong>${G.esc(a.visto_por || '—')}</strong> às ${G.fmtHora(a.visto_em)} (${para})`;
     if (a.encerrado_em) return `${G.esc(a.encerrado_motivo || 'Encerrado')} (${para})`;
-    return `<span style="color:var(--vermelho);font-weight:700">A ${para} ainda não viu</span> · tocou ${a.toques} vez${a.toques > 1 ? 'es' : ''}`;
+    return `<span style="color:var(--vermelho);font-weight:700">A ${para} ainda não recebeu</span> · tocou ${a.toques} vez${a.toques > 1 ? 'es' : ''}`;
   }
 
   // Tocar num lote da lista abre o lote (um só ouvinte para a página toda)
@@ -1476,7 +1476,7 @@
       const campos = G.$$('.campos-recusa input:checked', f).map((i) => i.value);
       if (!campos.length) throw new Error('Marque pelo menos um campo errado.');
       return G.rpc('gaiola_esmaltacao_recusar', { p_token: G.token(), p_gaiola: c.gaiola, p_campos: campos, p_motivo: exigir(val(f, 'motivo'), 'Motivo') });
-    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir. Os celulares da Produção estão sendo alarmados até alguém tocar em "Vi".', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
+    }, { tipo: 'atencao', titulo: 'Gaiola recusada', texto: 'Voltou para a Produção corrigir. Os celulares da Produção estão sendo alarmados até alguém tocar em "Recebido".', detalhes: [['Gaiola', c.gaiola], ['Lote', c.codigo]] }));
   }
 
   // ---------------- ESMALTAÇÃO: justificar falta ----------------
@@ -1706,7 +1706,7 @@
         return { tipo: 'atencao', titulo: `Chegaram ${G.fmtNum(r.excesso)} peças a mais`, texto: `Volta para a ${r.corrige === 'esmaltacao' ? 'ESMALTAÇÃO' : 'PRODUÇÃO'} corrigir a quantidade.`, detalhes: det };
       }
       if (r.status === 'pendente_justificativa') {
-        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para a Esmaltação justificar. Os celulares da Esmaltação estão sendo alarmados até alguém tocar em "Vi".', detalhes: det };
+        return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para a Esmaltação justificar. Os celulares da Esmaltação estão sendo alarmados até alguém tocar em "Recebido".', detalhes: det };
       }
       return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', detalhes: det };
     };

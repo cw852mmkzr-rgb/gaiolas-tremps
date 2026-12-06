@@ -4,7 +4,7 @@ App que **só toca alarme**, igual despertador, quando o setor recebe um alarme 
 (recusa da Esmaltação → Produção; falta na Expedição → Esmaltação).
 
 - Tela cheia vermelha **por cima do bloqueio**, som de **alarme** (toca no silencioso, volume no máximo
-  enquanto toca) e vibração, **até alguém tocar em VI**. O VI para o alarme em todos os aparelhos do setor.
+  enquanto toca) e vibração, **até alguém tocar em RECEBIDO**. O RECEBIDO para o alarme em todos os aparelhos do setor.
 - Pareia com o **código** de Admin › Celulares (como o computador da Expedição). Sem login e sem Firebase.
 - Fica vigiando em primeiro plano (ícone fixo "Alarme ativo"), perguntando ao banco a cada 20 s
   (`gaiola_app_alarmes`). VI = `gaiola_app_alarme_visto`. SQL em `sql/app_alarme.sql`.

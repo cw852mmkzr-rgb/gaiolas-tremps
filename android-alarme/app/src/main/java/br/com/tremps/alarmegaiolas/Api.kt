@@ -49,7 +49,7 @@ object Api {
     fun alarmes(token: String): JSONObject =
         JSONObject(rpc("gaiola_app_alarmes", JSONObject().put("p_token", token)))
 
-    /** "Vi": para o alarme no setor inteiro e registra este aparelho */
+    /** "Recebido": para o alarme no setor inteiro e registra este aparelho */
     fun visto(token: String, id: Long) {
         rpc("gaiola_app_alarme_visto", JSONObject().put("p_token", token).put("p_id", id))
     }

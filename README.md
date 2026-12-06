@@ -83,14 +83,14 @@ Se a tag lida por NFC não for a cadastrada para aquela gaiola, nada pode ser re
 ## Alarmes entre setores (celular toca mesmo bloqueado)
 - **Recusa da Esmaltação → toca nos celulares da Produção.**
 - **Falta registrada pela Expedição (ou após corrigir quantidade) → toca nos celulares da Esmaltação.**
-- O alarme repete a cada 2 min (até 1 h) até alguém do setor tocar em **"Vi"**. Para sozinho se o problema for resolvido antes.
-- "Vi" só confirma que viu. **Para corrigir uma recusa, a Produção precisa bipar a gaiola** (tag NFC ou QR da etiqueta de reserva). Pela lista ou pelo alarme, o celular mostra o que está errado e pede a leitura. Digitar o número não libera.
-- Com o app aberto aparece uma tela vermelha com som. Com o celular bloqueado chega uma notificação: tocar nela abre a gaiola e já conta como "Vi".
+- O alarme repete a cada 2 min (até 1 h) até alguém do setor tocar em **"Recebido"**. Para sozinho se o problema for resolvido antes.
+- "Recebido" só confirma que viu. **Para corrigir uma recusa, a Produção precisa bipar a gaiola** (tag NFC ou QR da etiqueta de reserva). Pela lista ou pelo alarme, o celular mostra o que está errado e pede a leitura. Digitar o número não libera.
+- Com o app aberto aparece uma tela vermelha com som. Com o celular bloqueado chega uma notificação: tocar nela abre a gaiola e já conta como "Recebido".
 - Fica registrado quem viu e quando. Quem mandou vê na tela inicial ("Avisos que este setor mandou hoje"), no lote e no Histórico.
 
 **Ativar em cada celular de setor (uma vez):** entrar no app (Chrome do Android) → tela inicial → **Ativar alarmes** → **Permitir**.
 Se aparecer "Alarmes bloqueados", libere em: cadeado ao lado do endereço → Permissões → Notificações → Permitir.
-**App de alarme para Android (despertador):** `android-alarme/` — toca em tela cheia por cima do bloqueio, no silencioso, até alguém tocar em VI. Baixar e parear em Admin › Celulares › "App de alarme para Android". Detalhes em `android-alarme/README.md`.
+**App de alarme para Android (despertador):** `android-alarme/` — toca em tela cheia por cima do bloqueio, no silencioso, até alguém tocar em RECEBIDO. Baixar e parear em Admin › Celulares › "App de alarme para Android". Detalhes em `android-alarme/README.md`.
 
 **Testar:** com os alarmes ligados, toque em **Testar alarme** e bloqueie a tela. Em ~15 s chega uma notificação de teste só nesse celular (não cria alarme nem entra no histórico). Se não chegar: Chrome › Bateria › Sem restrições, "Não perturbe" desligado e volume de notificação ligado.
 

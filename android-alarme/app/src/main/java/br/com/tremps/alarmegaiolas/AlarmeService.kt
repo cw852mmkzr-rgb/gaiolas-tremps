@@ -20,7 +20,7 @@ import java.util.Locale
 /**
  * Fica rodando em primeiro plano (ícone fixo "Vigiando alarmes") e, a cada 20 s, pergunta ao
  * banco se há alarme para o setor deste aparelho. Se houver: som de despertador + tela cheia
- * por cima do bloqueio, até alguém tocar em "Vi" (aqui ou em qualquer aparelho do setor).
+ * por cima do bloqueio, até alguém tocar em "Recebido" (aqui ou em qualquer aparelho do setor).
  */
 class AlarmeService : Service() {
 
@@ -51,7 +51,7 @@ class AlarmeService : Service() {
     private var thread: Thread? = null
     private var trava: PowerManager.WakeLock? = null
     private var travaTela: PowerManager.WakeLock? = null
-    private val vistosAqui = mutableSetOf<Long>()   // "Vi" tocado aqui, esperando o banco confirmar
+    private val vistosAqui = mutableSetOf<Long>()   // "Recebido" tocado aqui, esperando o banco confirmar
     private val principal = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -78,7 +78,7 @@ class AlarmeService : Service() {
             // dá 10 s para bloquear a tela antes de tocar
             principal.postDelayed({
                 disparar(ID_TESTE, "Teste de alarme",
-                    "Se está tocando assim com a tela bloqueada, o alarme está funcionando. Toque em VI para parar.", "TESTE")
+                    "Se está tocando assim com a tela bloqueada, o alarme está funcionando. Toque em RECEBIDO para parar.", "TESTE")
             }, 10_000)
         }
         if (thread == null) {
@@ -207,7 +207,7 @@ class AlarmeService : Service() {
         AlarmeActivity.fechar()
     }
 
-    /** "Vi" confirmado pelo banco (ou teste): para aqui na hora, sem esperar a próxima verificação. */
+    /** "Recebido" confirmado pelo banco (ou teste): para aqui na hora, sem esperar a próxima verificação. */
     fun vistoAqui(id: Long) {
         if (id != ID_TESTE) synchronized(vistosAqui) { vistosAqui.add(id) }
         pararAlarme()
