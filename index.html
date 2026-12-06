@@ -126,6 +126,29 @@
     .alarme-teste ul { margin: 6px 0 0; padding-left: 18px; }
     .campo-ia .input { border-color: var(--esmaltacao); background: #fffbeb; }
     .campo-ia > span::after { content: " · leitura automática, confira"; color: #b45309; font-weight: 600; }
+    /* Confirmação: tela verde cheia com o ✓ se desenhando (estilo "compra aprovada") */
+    .festa-ok {
+      position: fixed; inset: 0; z-index: 600; display: grid; place-content: center; justify-items: center; gap: 14px;
+      padding: 24px; text-align: center; color: #fff; background: #0fa458; cursor: pointer;
+      animation: festa-entra .22s ease-out both;
+    }
+    .festa-ok.saindo { animation: festa-sai .3s ease-in forwards; }
+    .festa-check { width: 132px; height: 132px; animation: festa-pop .45s cubic-bezier(.2, .9, .3, 1.35) both; }
+    .festa-c { fill: none; stroke: #fff; stroke-width: 6; stroke-dasharray: 330; stroke-dashoffset: 330; animation: festa-traco .5s ease-out .1s forwards; }
+    .festa-v { fill: none; stroke: #fff; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 80; stroke-dashoffset: 80; animation: festa-traco .32s ease-out .5s forwards; }
+    .festa-tit { font-size: clamp(1.5rem, 6vw, 2rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; max-width: 340px;
+      text-wrap: balance; animation: festa-sobe .35s ease-out .35s both; }
+    .festa-sub { font-size: 1rem; opacity: .9; animation: festa-sobe .35s ease-out .45s both; }
+    @keyframes festa-entra { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes festa-sai { to { opacity: 0; transform: scale(1.03); } }
+    @keyframes festa-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes festa-traco { to { stroke-dashoffset: 0; } }
+    @keyframes festa-sobe { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .festa-ok, .festa-check, .festa-tit, .festa-sub { animation: none; }
+      .festa-c, .festa-v { animation: none; stroke-dashoffset: 0; }
+    }
     .destinos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     /* Produção: o toque só escolhe o destino; quem grava é o "Confirmar apontamento" */
     .destinos.com-escolha .btn:not(.escolhido) { opacity: .4; }

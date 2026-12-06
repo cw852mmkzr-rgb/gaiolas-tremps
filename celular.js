@@ -82,6 +82,31 @@
     const bl = G.$('[data-ler]', app);
     if (bl) bl.addEventListener('click', abrirLeitor);
     G.$('[data-inicio]', app).addEventListener('click', () => irPara(''));
+    if (tipo === 'ok') festaOk(titulo);
+  }
+
+  // Tela verde cheia com o ✓ se desenhando (estilo "compra aprovada"), por cima da tela de
+  // detalhes, que já está pronta embaixo. Some sozinha em ~2 s; tocar pula. Pedido 05/12/2026.
+  function festaOk(titulo) {
+    G.$$('.festa-ok').forEach((x) => x.remove());
+    const el = G.el(`<div class="festa-ok" role="status" aria-live="polite">
+      <svg class="festa-check" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="festa-c" cx="60" cy="60" r="52"></circle>
+        <path class="festa-v" d="M37 62 L53 78 L85 44"></path>
+      </svg>
+      <div class="festa-tit">${G.esc(titulo)}</div>
+      <div class="festa-sub">Registrado</div>
+    </div>`);
+    document.body.appendChild(el);
+    let saiu = false;
+    const sair = () => {
+      if (saiu) return;
+      saiu = true;
+      el.classList.add('saindo');
+      setTimeout(() => el.remove(), 320);
+    };
+    el.addEventListener('click', sair);
+    setTimeout(sair, 2100);
   }
   // Expedição (computador) não lê gaiola: escolhe da lista.
   function semLeitura() { const d = G.dispositivo(); return !!(d && d.setor === 'expedicao'); }
