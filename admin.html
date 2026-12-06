@@ -468,7 +468,12 @@
     // TAGS (gaiolas)
     // =================================================================
     async function carregarGaiolas() {
-      D.gaiolas = await G.q(G.sb.from('gaiolas').select('*').order('codigo'));
+      const [gs, exc] = await Promise.all([
+        G.q(G.sb.from('gaiolas').select('*').order('codigo')),
+        G.q(G.sb.from('gaiola_gaiolas_excluidas').select('codigo')),
+      ]);
+      const fora = new Set(exc.map((x) => x.codigo));   // excluídas com histórico: somem da lista
+      D.gaiolas = gs.filter((g) => !fora.has(g.codigo));
       const ids = D.gaiolas.map((g) => g.ciclo_atual).filter(Boolean);
       D.ciclos = {};
       if (ids.length) {
@@ -534,6 +539,7 @@
               <button class="btn btn-pequeno" data-gravar="${g.codigo}">${g.tag_uid ? 'Trocar tag' : 'Gravar tag'}</button>
               <button class="btn btn-pequeno" data-etiqueta="${g.codigo}">QR code</button>
               <button class="btn btn-pequeno" data-situacao="${g.codigo}">Situação</button>
+              <button class="btn btn-pequeno btn-contorno-perigo" data-excluir-gaiola="${g.codigo}">Excluir</button>
             </td>
           </tr>`;
         }).join('') : `<tr><td colspan="7" class="vazio">${D.gaiolas.length ? 'Nenhuma gaiola nesse filtro.' : 'Nenhuma gaiola cadastrada. Comece por “Cadastrar gaiolas” (piloto: 20).'}</td></tr>`;
@@ -569,6 +575,8 @@
         if (gr) gravarTag(gr.dataset.gravar, recarregar, false);
         else if (et) mostrarQR(et.dataset.etiqueta);
         else if (si) formSituacao(D.gaiolas.find((g) => g.codigo === si.dataset.situacao), recarregar);
+        const ex = e.target.closest('[data-excluir-gaiola]');
+        if (ex) excluirGaiola(D.gaiolas.find((g) => g.codigo === ex.dataset.excluirGaiola), recarregar);
       });
       desenhar();
     }
@@ -589,6 +597,37 @@
       try {
         G.$('[data-qr]', corpo).innerHTML = await G.qrSVG(G.urlGaiola(codigo), 'Q');
       } catch (e) { G.$('[data-qr]', corpo).textContent = 'Não consegui gerar o QR: ' + e.message; }
+    }
+
+    // Excluir gaiola (só Admin; o banco também confere). Em uso: não deixa. Nunca usada: apagada.
+    // Com lotes antigos: sai da lista e não pode mais ser usada; os lotes ficam no histórico.
+    function excluirGaiola(g, recarregar) {
+      const c = g.ciclo_atual ? D.ciclos[g.ciclo_atual] : null;
+      if (g.ciclo_atual) {
+        G.modal({
+          titulo: 'Excluir ' + g.codigo,
+          corpo: `<div class="aviso atencao">A gaiola <strong>${G.esc(g.codigo)}</strong> está com o lote <strong class="mono">${G.esc(c ? c.codigo : '?')}</strong> em andamento${c ? ` (${G.esc(G.statusInfo(c.status).nome)})` : ''}.
+            Para excluir, o lote precisa terminar na Expedição ou ser cancelado em <strong>Admin › Lotes</strong>.</div>`,
+          botoes: [{ texto: 'Entendi', classe: 'btn-primario' }],
+        });
+        return;
+      }
+      G.modal({
+        titulo: 'Excluir ' + g.codigo,
+        corpo: `<div class="pilha">
+          <div class="aviso atencao">A gaiola <strong>${G.esc(g.codigo)}</strong> sai da lista e <strong>não pode mais ser usada</strong>${g.tag_uid ? ' (a tag NFC dela também deixa de valer)' : ''}.
+            Se ela já teve lotes, eles continuam no histórico. O código ${G.esc(g.codigo)} não é reaproveitado.</div>
+          <label class="campo"><span>Motivo (opcional)</span><input class="input" data-motivo maxlength="120" placeholder="Ex.: cadastrada por engano, gaiola quebrada"></label>
+        </div>`,
+        botoes: [
+          { texto: 'Cancelar' },
+          { texto: 'Excluir', classe: 'btn-perigo', acao: async (m) => {
+            const r = await G.rpc('gaiola_excluir_gaiola', { p_codigo: g.codigo, p_motivo: G.$('[data-motivo]', m.el).value.trim() || null });
+            await recarregar();
+            G.toast(r && r.apagada ? `${g.codigo} foi apagada.` : `${g.codigo} foi excluída (os lotes dela continuam no histórico).`, 'ok', 5000);
+          } },
+        ],
+      });
     }
 
     function formCadastrarGaiolas(recarregar) {

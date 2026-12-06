@@ -63,7 +63,8 @@ Pareou por engano? No próprio aparelho, embaixo da tela do setor: **Desparear e
 3. Encoste a tag e segure parada: o app grava o link `…/?g=ART-0001` e vincula o UID da tag à gaiola. Toque em **Próxima**.
 
 A tag não é regravada: se ela já tiver o link de outra gaiola, o app recusa.
-Tag perdida ou danificada: **Situação**. **Etiqueta** imprime o QR de reserva (60 × 40 mm), para quando a tag falhar.
+Tag perdida ou danificada: **Situação**.
+**Excluir** (só Admin): gaiola com lote em andamento não pode; nunca usada é apagada; com lotes antigos sai da lista e não pode mais ser usada (lotes ficam no histórico; o código não é reaproveitado). `gaiola_excluir_gaiola`, `sql/excluir_gaiola.sql`. **Etiqueta** imprime o QR de reserva (60 × 40 mm), para quando a tag falhar.
 
 ## No celular do setor
 A tela inicial mostra as **pendências do setor**, atualizadas sozinhas. Correções, faltas e "a mais" aparecem primeiro, em vermelho, com vibração e som.
