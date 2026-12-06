@@ -9,6 +9,7 @@
   --jateamento: #6b7280; --jateamento-claro: #e5e7eb;
   --esmaltacao: #d97706; --esmaltacao-claro: #fef3c7;
   --expedicao: #15803d;  --expedicao-claro: #dcfce7;
+  --retrabalho: #7c3aed; --retrabalho-claro: #ede9fe;
   --vermelho: #dc2626;   --vermelho-claro: #fee2e2;
   --admin: #334155;      --admin-claro: #e2e8f0;
 
@@ -70,6 +71,7 @@ body[data-setor] { --setor-texto: #fff; --logo-fundo: var(--setor); --logo-cor: 
 body[data-setor="producao"]   { --setor: var(--producao);   --setor-claro: var(--producao-claro); }
 body[data-setor="esmaltacao"] { --setor: var(--esmaltacao); --setor-claro: var(--esmaltacao-claro); }
 body[data-setor="expedicao"]  { --setor: var(--expedicao);  --setor-claro: var(--expedicao-claro); }
+body[data-setor="retrabalho"] { --setor: var(--retrabalho); --setor-claro: var(--retrabalho-claro); }
 
 /* ------------------------------ Cabeçalho ------------------------------ */
 .topo {
@@ -205,6 +207,7 @@ textarea.input { min-height: 120px; resize: vertical; font-family: ui-monospace,
 .selo.jateamento { background: var(--jateamento-claro); color: #374151; }
 .selo.esmaltacao { background: var(--esmaltacao-claro); color: #92400e; }
 .selo.expedicao  { background: var(--expedicao-claro);  color: var(--expedicao); }
+.selo.retrabalho { background: var(--retrabalho-claro); color: #6d28d9; }
 .selo.vermelho   { background: var(--vermelho-claro);   color: #b91c1c; }
 .selo.cinza      { background: #f1f5f9; color: var(--muted); }
 .selo.ok         { background: var(--expedicao-claro);  color: var(--expedicao); }
@@ -499,6 +502,7 @@ body.escuro .selo.jateamento { background: #27272a; color: #d4d4d8; }
 body.escuro .selo.esmaltacao { background: #451a03; color: #fcd34d; }
 body.escuro .selo.expedicao, body.escuro .selo.ok { background: #052e16; color: #86efac; }
 body.escuro .selo.vermelho { background: #450a0a; color: #fca5a5; }
+body.escuro .selo.retrabalho { background: #2e1065; color: #c4b5fd; }
 body.escuro .aviso.erro { background: #450a0a; color: #fecaca; }
 body.escuro .input { background: #111114; color: #fff; border-color: #3f3f46; }
 body.escuro .card { background: #0d0d0f; border-color: #26262b; box-shadow: none; }

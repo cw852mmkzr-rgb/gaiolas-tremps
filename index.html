@@ -178,6 +178,19 @@
     .resultado small { display: block; font-weight: 600; font-size: .85rem; margin-top: 2px; }
     .sim-nao { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .sim-nao .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .resultado.mais { background: var(--producao-claro); color: #1e3a8a; }
+    .qtd-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .qtd-modos [data-qtdmodo="certa"] { grid-column: 1 / -1; }
+    .qtd-modos .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
+    /* Retrabalho: fila e "Recuperadas" (não é perda) */
+    .ret-nums { margin-top: 4px; font-size: .95rem; }
+    .ret-falta { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--vermelho-claro); color: #b91c1c; font-weight: 700; }
+    .ret-espera { font-weight: 600; }
+    .ret-espera.atrasado { color: #b91c1c; font-weight: 800; }
+    .recup-linha { display: grid; grid-template-columns: 1fr 110px; gap: 10px; align-items: center; padding: 12px;
+      border-radius: var(--raio-sm); background: var(--expedicao-claro); border: 1px solid #bbf7d0; }
+    .recup-linha label { display: grid; gap: 2px; color: #166534; }
+    .recup-linha small { font-weight: 500; color: #166534; opacity: .85; }
     .just-linha { display: grid; grid-template-columns: 1fr 96px 44px; gap: 8px; align-items: start; }
     .just-linha + .just-linha { margin-top: 10px; }
     .just-linha .obs { grid-column: 1 / 3; }

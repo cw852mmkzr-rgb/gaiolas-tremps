@@ -47,16 +47,20 @@
     producao: { nome: 'Produção', cor: '#1d4ed8' },
     esmaltacao: { nome: 'Esmaltação', cor: '#d97706' },
     expedicao: { nome: 'Expedição', cor: '#15803d' },
+    retrabalho: { nome: 'Retrabalho', cor: '#7c3aed' },
   };
   G.PERFIS = {
     producao: 'Produção',
     esmaltacao: 'Esmaltação',
     expedicao: 'Expedição',
+    retrabalho: 'Retrabalho',
     pcp: 'PCP',
     gerencia: 'Gerência',
     admin: 'Admin',
   };
   G.setorNome = (s) => (G.SETORES[s] ? G.SETORES[s].nome : G.PERFIS[s] || s || '—');
+  // "da Produção" / "do Retrabalho" (o único setor masculino)
+  G.daSetor = (s) => (s === 'retrabalho' ? 'do ' : 'da ') + G.setorNome(s);
 
   G.STATUS = {
     vazia: { nome: 'Disponível', cls: 'cinza' },
@@ -66,7 +70,7 @@
     em_esmaltacao: { nome: 'Em esmaltação', cls: 'esmaltacao' },
     aguardando_embalagem: { nome: 'Aguardando embalagem', cls: 'expedicao' },
     correcao_quantidade: { nome: 'Correção de quantidade', cls: 'vermelho' },
-    pendente_justificativa: { nome: 'Falta pendente', cls: 'vermelho' },
+    pendente_justificativa: { nome: 'Aguardando retrabalho', cls: 'retrabalho' },
     encerrada: { nome: 'Encerrada', cls: 'ok' },
     cancelada: { nome: 'Cancelada', cls: 'cinza' },
   };
