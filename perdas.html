@@ -67,13 +67,13 @@
       const ini = G.inicioDia(p.ini), fim = G.inicioDia(G.somaDias(p.fim, 1));
       const iniA = G.inicioDia(p.anterior.ini), fimA = G.inicioDia(G.somaDias(p.anterior.fim, 1));
       try {
-        const lote = 'gaiola_ciclos(id, codigo, gaiola, origem, cliente, codigo_peca, quantidade)';
+        const lote = 'gaiola_ciclos(id, codigo, gaiola, numero, data_apontamento, origem, cliente, codigo_peca, quantidade)';
         const [justsTodas, justsAntTodas, erros, expedidos, pend, naoPerda] = await Promise.all([
           G.todos(() => G.sb.from('gaiola_justificativas').select(`*, ${lote}`).gte('criado_em', ini).lt('criado_em', fim)),
           G.todos(() => G.sb.from('gaiola_justificativas').select('quantidade, motivo_id').gte('criado_em', iniA).lt('criado_em', fimA)),
           G.todos(() => G.sb.from('gaiola_erros').select(`*, ${lote}`).gte('detectado_em', ini).lt('detectado_em', fim).order('detectado_em', { ascending: false })),
-          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, cliente, codigo_peca, quantidade, recebido, sobra_gerada, falta, excesso, expedicao_em, expedicao_por, producao_por, esmaltacao_por').gte('expedicao_em', ini).lt('expedicao_em', fim)),
-          G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, falta, falta_justificada, recebido, aberto_em, expedicao_em').in('status', ['correcao_producao', 'pendente_justificativa'])),
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, cliente, codigo_peca, quantidade, recebido, sobra_gerada, falta, excesso, expedicao_em, expedicao_por, producao_por, esmaltacao_por').gte('expedicao_em', ini).lt('expedicao_em', fim)),
+          G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, falta, falta_justificada, recebido, aberto_em, expedicao_em').in('status', ['correcao_producao', 'pendente_justificativa'])),
           G.motivosNaoPerda(),
         ]);
         if (meu !== pedido) return;
@@ -138,34 +138,34 @@
 
         <div class="secao"><h2>Erros de etiqueta</h2><p class="muted pequeno">Recusas da Esmaltação, correções feitas na Expedição e erros de contagem. Quem errou, quem deixou passar, quem achou e quem corrigiu.</p>
           ${errosEtiqueta.length ? `<div class="tabela-wrap"><table class="tabela">
-            <thead><tr><th>Quando</th><th>Lote</th><th>Campo</th><th>Errado → certo</th><th>Quem errou</th><th>Deixou passar</th><th>Quem achou</th><th>Quem corrigiu</th></tr></thead>
+            <thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th>Quando</th><th>Campo</th><th>Errado → certo</th><th>Quem errou</th><th>Deixou passar</th><th>Quem achou</th><th>Quem corrigiu</th><th>Lote</th></tr></thead>
             <tbody>${errosEtiqueta.map((r) => `<tr class="linha-lote" data-ciclo="${r.ciclo_id}">
-              <td>${G.fmtDataHora(r.detectado_em)}</td><td class="mono">${G.esc(lc(r).codigo || '—')}</td><td>${G.esc(G.CAMPOS[r.campo] || r.campo)}</td>
+              <td><strong>${G.esc(lc(r).codigo_peca || '—')}</strong></td><td>${G.esc(lc(r).cliente || '—')}</td><td>${G.esc(G.diaCurto(lc(r)))}</td><td>${G.fmtDataHora(r.detectado_em)}</td><td>${G.esc(G.CAMPOS[r.campo] || r.campo)}</td>
               <td><s class="muted">${G.esc(r.valor_errado ?? '—')}</s> → <strong>${G.esc(r.valor_correto ?? 'pendente')}</strong></td>
               <td>${G.esc(r.origem_responsavel || '—')} <span class="muted pequeno">${G.esc(G.setorNome(r.origem_setor))}</span></td>
               <td>${r.deixou_passar_responsavel ? `${G.esc(r.deixou_passar_responsavel)} <span class="muted pequeno">${G.esc(G.setorNome(r.deixou_passar_setor))}</span>` : '—'}</td>
               <td>${G.esc(r.detectado_por)} <span class="muted pequeno">${G.esc(G.setorNome(r.detectado_setor))}</span></td>
-              <td>${r.corrigido_por ? G.esc(r.corrigido_por) : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum erro de etiqueta no período.</div>'}
+              <td>${r.corrigido_por ? G.esc(r.corrigido_por) : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td><td><span class="lote-cod">${G.esc(G.loteCurto(lc(r)))}</span>${lc(r).origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">Elc(r)TERNA</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum erro de etiqueta no período.</div>'}
         </div>
 
         <div class="secao"><h2>Peças a mais</h2><p class="muted pequeno">Chegou mais peça do que foi apontado. Só fica registrado (o lote encerra, ninguém corrige). Por peça, mostra se a Produção está apontando menos do que manda.</p>
           ${aMais.length ? `<div class="tres">${tabelaGrupo('Por peça', aMaisPorPeca, previstoPorPeca).replace('Nenhuma perda.', 'Nenhuma.')}</div>
           <div class="tabela-wrap" style="margin-top:12px"><table class="tabela">
-            <thead><tr><th>Quando</th><th>Lote</th><th>Peça</th><th>Cliente</th><th class="num">Apontado</th><th class="num">Chegou</th><th class="num">A mais</th><th>Quem apontou</th><th>Expedição</th></tr></thead>
-            <tbody>${aMais.map((c) => `<tr class="linha-lote" data-ciclo="${c.id}"><td>${G.fmtDataHora(c.expedicao_em)}</td><td class="mono">${G.esc(c.codigo)}</td><td>${G.esc(c.codigo_peca)}</td><td>${G.esc(c.cliente)}</td>
+            <thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th>Expedição em</th><th class="num">Apontado</th><th class="num">Chegou</th><th class="num">A mais</th><th>Quem apontou</th><th>Expedição</th><th>Lote</th></tr></thead>
+            <tbody>${aMais.map((c) => `<tr class="linha-lote" data-ciclo="${c.id}"><td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td><td>${G.fmtDataHora(c.expedicao_em)}</td>
               <td class="num">${G.fmtNum(c.quantidade)}</td><td class="num">${G.fmtNum(c.recebido)}</td><td class="num"><strong>+${G.fmtNum(c.excesso)}</strong></td>
-              <td>${G.esc((c.origem === 'externa' ? c.esmaltacao_por : c.producao_por) || '—')} <span class="muted pequeno">${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}</span></td><td>${G.esc(c.expedicao_por || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma peça a mais no período.</div>'}
+              <td>${G.esc((c.origem === 'externa' ? c.esmaltacao_por : c.producao_por) || '—')} <span class="muted pequeno">${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}</span></td><td>${G.esc(c.expedicao_por || '—')}</td><td><span class="lote-cod">${G.esc(G.loteCurto(c))}</span>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EcTERNA</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma peça a mais no período.</div>'}
         </div>
 
         <div class="secao"><h2>Pendências agora</h2><p class="muted pequeno">Em vermelho: há mais de ${limiteHoras} h esperando.</p>
           ${pendOrd.length ? `<div class="tabela-wrap"><table class="tabela">
-            <thead><tr><th>Lote</th><th>Pendência</th><th>Peça</th><th>Cliente</th><th class="num">Peças</th><th>Com quem</th><th>Há quanto tempo</th></tr></thead>
+            <thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th>Pendência</th><th class="num">Peças</th><th>Com quem</th><th>Há quanto tempo</th><th>Lote</th></tr></thead>
             <tbody>${pendOrd.map((c) => {
               const t = desdePend(c), atrasado = t && agora - new Date(t).getTime() > limiteHoras * 3600000;
               const qtd = c.status === 'pendente_justificativa' ? `falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}` : G.fmtNum(c.quantidade);
               const quem = c.status === 'pendente_justificativa' ? 'Retrabalho' : 'Produção';
-              return `<tr class="linha-lote ${atrasado ? 'atrasado' : ''}" data-ciclo="${c.id}"><td class="mono">${G.esc(c.codigo)}</td><td>${G.seloStatus(c.status)}</td><td>${G.esc(c.codigo_peca)}</td><td>${G.esc(c.cliente)}</td>
-                <td class="num">${qtd}</td><td>${quem}</td><td>${atrasado ? '<strong style="color:#b91c1c">' : ''}${G.haQuanto(t)}${atrasado ? '</strong>' : ''}</td></tr>`;
+              return `<tr class="linha-lote ${atrasado ? 'atrasado' : ''}" data-ciclo="${c.id}"><td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td><td>${G.seloStatus(c.status)}</td>
+                <td class="num">${qtd}</td><td>${quem}</td><td>${atrasado ? '<strong style="color:#b91c1c">' : ''}${G.haQuanto(t)}${atrasado ? '</strong>' : ''}</td><td><span class="lote-cod">${G.esc(G.loteCurto(c))}</span>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EcTERNA</span>' : ''}</td></tr>`;
             }).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma pendência agora.</div>'}
         </div>`;
     }

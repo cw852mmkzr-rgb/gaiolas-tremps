@@ -129,11 +129,18 @@
 
     // Sem busca: últimos lotes
     async function telaRecentes() {
-      const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em').order('aberto_em', { ascending: false }).limit(40));
-      conteudo.innerHTML = `<div class="card pilha"><h2>Últimos lotes</h2>${tabelaLotes(cs)}</div>`;
+      const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em').order('aberto_em', { ascending: false }).limit(40));
+      conteudo.innerHTML = `<div class="card pilha"><h2>Últimos lotes</h2>${tabelaLotes(cs, null, true)}</div>`;
     }
-    function tabelaLotes(cs, atual) {
+    // porPeca: Peça · Cliente · Dia primeiro e o lote no fim, pequeno (05/12/2026). A tabela da busca
+    // por gaiola (?g=) continua como era, com o lote na frente.
+    function tabelaLotes(cs, atual, porPeca = false) {
       if (!cs.length) return '<div class="vazio">Nenhum lote.</div>';
+      if (porPeca) {
+        return `<div class="tabela-wrap"><table class="tabela lotes-gaiola"><thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th class="num">Qtd</th><th>Status</th><th>Lote</th></tr></thead>
+        <tbody>${cs.map((c) => `<tr data-ciclo="${c.id}" class="${c.id === atual ? 'atual' : ''}"><td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td>
+          <td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td><td><span class="lote-cod">${G.esc(G.loteCurto(c))}</span>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EXTERNA</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      }
       return `<div class="tabela-wrap"><table class="tabela lotes-gaiola"><thead><tr><th>Lote</th><th>Aberto</th><th>Cliente</th><th>Peça</th><th class="num">Qtd</th><th>Status</th></tr></thead>
         <tbody>${cs.map((c) => `<tr data-ciclo="${c.id}" class="${c.id === atual ? 'atual' : ''}"><td class="mono"><strong>${G.esc(c.codigo)}</strong>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</td>
           <td>${G.fmtDataHora(c.aberto_em)}</td><td>${G.esc(c.cliente)}</td><td>${G.esc(c.codigo_peca)}</td><td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -199,12 +206,11 @@
 
       conteudo.innerHTML = `<div class="pilha">
         <div class="card cab-lote">
-          <div>
-            <div class="cod mono">${G.esc(c.codigo)}</div>
-            <div class="muted">${c.origem === 'externa' ? 'Externa (etiqueta azul)' : c.gaiola ? `Gaiola <a href="?g=${G.esc(c.gaiola)}" data-g="${G.esc(c.gaiola)}">${G.esc(c.gaiola)}</a>${c.numero ? ` · uso nº ${c.numero}` : ''}` : 'Gaiola'} · folha de ${G.fmtData(c.data_apontamento)}</div>
+          <div style="min-width:0">
+            ${G.cabecalhoLote(c, { tamanho: 'grande', lote: false })}
+            <div class="lote-cod" style="margin-top:6px;white-space:normal">Lote ${G.esc(c.codigo)}${c.origem === 'externa' ? ' · externa (etiqueta azul)' : c.gaiola ? ` · gaiola <a href="?g=${G.esc(c.gaiola)}" data-g="${G.esc(c.gaiola)}">${G.esc(c.gaiola)}</a>${c.numero ? ` · uso nº ${c.numero}` : ''}` : ''} · folha de ${G.fmtData(c.data_apontamento)}</div>
           </div>
-          <div style="text-align:right">${G.seloStatus(c.status)}${c.teve_erro ? ' <span class="selo vermelho sem-ponto">Teve erro</span>' : ''}
-            <div class="muted pequeno" style="margin-top:6px">${c.cliente} · ${c.codigo_peca}</div></div>
+          <div style="text-align:right">${G.seloStatus(c.status)}${c.teve_erro ? ' <span class="selo vermelho sem-ponto">Teve erro</span>' : ''}</div>
         </div>
         <div class="duas">
           <div class="pilha">

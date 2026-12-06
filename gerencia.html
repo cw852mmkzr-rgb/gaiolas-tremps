@@ -169,7 +169,7 @@
       const hoje = G.hojeSP();
       const inicio = `${hoje}T00:00:00-03:00`;
       try {
-        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_em, jateamento_liberado_em, esmaltacao_em, recebido_em, expedicao_em, total_embalado, recebido, falta, falta_justificada, sobra_gerada';
+        const campos = 'id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_em, jateamento_liberado_em, esmaltacao_em, recebido_em, expedicao_em, total_embalado, recebido, falta, falta_justificada, sobra_gerada';
         const [ativos, apontadosHoje, expedidosHoje, sobras, justs, naoPerda] = await Promise.all([
           G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ATIVOS)),
           G.q(G.sb.from('gaiola_ciclos').select('quantidade, origem').eq('data_apontamento', hoje).neq('status', 'cancelada')),
@@ -263,8 +263,7 @@
         titulo: `${titulo} — ${ord.length} ${ord.length === 1 ? 'lote' : 'lotes'}`,
         corpo: ord.length ? `<div class="lista-lotes">${ord.map((c) => `
           <div class="linha-lote">
-            <div><strong>${G.esc(c.gaiola || c.codigo)}</strong> ${c.origem === 'externa' ? '<span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''} ${G.seloStatus(c.status)}
-              <div class="muted">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)}</div></div>
+            <div>${G.cabecalhoLote(c, { tamanho: 'medio' })}<div style="margin-top:4px">${G.seloStatus(c.status)}</div></div>
             <div class="q">${G.fmtNum(c[campoQtd])} pç<div class="muted pequeno" style="font-weight:600">${G.haQuanto(desde(c))}</div></div>
           </div>`).join('')}</div>` : '<div class="vazio">Nenhum lote.</div>',
         botoes: [{ texto: 'Fechar' }],
@@ -291,8 +290,8 @@
           titulo: `Retrabalho pendente — ${ls.length} ${ls.length === 1 ? 'lote' : 'lotes'}`,
           corpo: ls.length ? `<div class="lista-lotes">${ls.map((c) => `
             <div class="linha-lote">
-              <div><strong>${G.esc(c.codigo)}</strong>${c.gaiola ? ` <span class="muted">· ${G.esc(c.gaiola)}</span>` : ''} ${c.origem === 'externa' ? '<span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}
-                <div class="muted">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)} · previsto ${G.fmtNum(c.quantidade)} × chegou ${G.fmtNum(c.recebido)}</div></div>
+              <div>${G.cabecalhoLote(c, { tamanho: 'medio' })}
+                <div class="muted" style="margin-top:4px">previsto ${G.fmtNum(c.quantidade)} × chegou ${G.fmtNum(c.recebido)}</div></div>
               <div class="q">${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))} pç<div class="muted pequeno" style="font-weight:600">${G.haQuanto(c.expedicao_em)}</div></div>
             </div>`).join('')}</div>` : '<div class="vazio">Nenhuma falta esperando o Retrabalho.</div>',
           botoes: [{ texto: 'Fechar' }],

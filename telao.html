@@ -53,6 +53,7 @@
     .lote.novo { animation: chegou 3s ease-out 3; border-radius: 10px; }
     @keyframes chegou { 0% { background: #78350f; } 100% { background: transparent; } }
     @media (prefers-reduced-motion: reduce) { .lote.novo { animation: none; background: #3a2205; } }
+    .lote-tv { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7em; color: #8b8b93; font-weight: 500; white-space: nowrap; }
     .ext { display: inline-block; font-size: .55em; font-weight: 800; background: #1e3a8a; color: #bfdbfe; padding: .15em .5em; border-radius: 6px; margin-left: .4em; vertical-align: middle; }
     .mais-n { color: #a1a1aa; text-align: center; padding: .4em; font-weight: 700; }
     .mini { display: flex; justify-content: space-between; gap: .8em; padding: .35em 0; border-bottom: 1px solid #1f1f23; font-size: 1.1em; }
@@ -167,7 +168,7 @@
     async function carregar() {
       const inicio = `${G.hojeSP()}T00:00:00-03:00`;
       try {
-        const campos = 'id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, esmaltacao_em, recebido_em, expedicao_em, total_embalado, sobra_gerada, recebido, falta, falta_justificada, excesso';
+        const campos = 'id, codigo, gaiola, numero, data_apontamento, aberto_em, origem, status, cliente, codigo_peca, quantidade, esmaltacao_em, recebido_em, expedicao_em, total_embalado, sobra_gerada, recebido, falta, falta_justificada, excesso';
         const [vivo, pend, hist, sobras] = await Promise.all([
           G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ['em_esmaltacao', 'aguardando_embalagem'])),
           G.q(G.sb.from('gaiola_ciclos').select(campos).eq('status', 'pendente_justificativa').order('expedicao_em')),
@@ -219,7 +220,7 @@
         const novo = vistos.get(c.id) && agora - vistos.get(c.id) < 60000;
         return `<div class="lote ${novo ? 'novo' : ''}" data-item>
           <div class="peca">${G.esc(c.codigo_peca)}${c.origem === 'externa' ? '<span class="ext">EXTERNA</span>' : ''}</div>
-          <div class="cli">${G.esc(c.cliente)}</div>
+          <div class="cli">${G.esc(c.cliente)} · ${G.esc(G.diaCurto(c))} <span class="lote-tv">${G.esc(G.loteCurto(c))}</span></div>
           <div class="qtd">${G.fmtNum(c.quantidade)}</div>
           <div class="tempo">${G.haQuanto(desde(c)).replace('há ', '')}</div>
           <div class="est">${G.seloStatus(c.status)}</div>
@@ -229,7 +230,7 @@
       const pend = D.pend;
       G.$('[data-n-pend]', app).textContent = pend.length || '';
       const htmlPend = pend.length ? pend.map((c) => c.status === 'pendente_justificativa'
-        ? `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}</span></div>`
+        ? `<div class="mini" data-item><span><b>${G.esc(c.codigo_peca)}</b> · ${G.esc(c.cliente)} <span class="lote-tv">${G.esc(G.loteCurto(c))}</span></span><span class="r">falta ${G.fmtNum((c.falta || 0) - (c.falta_justificada || 0))}</span></div>`
         : `<div class="mini" data-item><span>${G.esc(c.codigo_peca)} · ${G.esc(c.gaiola || c.codigo)}</span><span class="r">+${G.fmtNum(Math.max((c.recebido || 0) - c.quantidade, 0))} a mais</span></div>`).join('')
         : '<div class="vazio-t">Nenhuma falta esperando o Retrabalho.</div>';
       const bp = G.$('[data-pend]', app);
@@ -254,12 +255,12 @@
       if (rd._html !== resumo) { rd.innerHTML = resumo; rd._html = resumo; }
       const box = G.$('[data-hist]', app);
       const html = h.length ? `<table class="hist">
-        <thead><tr><th>Lote</th><th>Cliente</th><th>Peça</th><th class="n">Previsto</th><th class="n">Embalado</th><th class="n">Sobra</th><th class="n">Falta</th><th class="n">A mais</th><th>Status</th></tr></thead>
+        <thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th class="n">Previsto</th><th class="n">Embalado</th><th class="n">Sobra</th><th class="n">Falta</th><th class="n">A mais</th><th>Status</th><th>Lote</th></tr></thead>
         <tbody>${h.map((c) => `<tr data-item>
-          <td>${G.esc(c.codigo)}${c.origem === 'externa' ? '<span class="ext">EXT</span>' : ''}</td><td>${G.esc(c.cliente)}</td><td><strong>${G.esc(c.codigo_peca)}</strong></td>
+          <td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td>
           <td class="n">${G.fmtNum(c.quantidade)}</td><td class="n">${G.fmtNum(c.total_embalado)}</td><td class="n">${c.sobra_gerada ? G.fmtNum(c.sobra_gerada) : '—'}</td>
           <td class="n ${c.falta ? 'r' : ''}">${c.falta ? G.fmtNum(c.falta) : '—'}</td><td class="n ${aMais(c) ? 'r' : ''}">${aMais(c) ? G.fmtNum(aMais(c)) : '—'}</td>
-          <td>${G.seloStatus(c.status)}</td></tr>`).join('')}</tbody></table>`
+          <td>${G.seloStatus(c.status)}</td><td class="lote-tv">${G.esc(G.loteCurto(c))}${c.origem === 'externa' ? '<span class="ext">EXT</span>' : ''}</td></tr>`).join('')}</tbody></table>`
         : '<div class="vazio-t">Nenhum lote registrado na Expedição hoje.</div>';
       // tabela: corta as linhas que não cabem (mais recentes ficam em cima)
       if (box._html === html) return;

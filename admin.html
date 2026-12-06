@@ -481,7 +481,7 @@
       const ids = D.gaiolas.map((g) => g.ciclo_atual).filter(Boolean);
       D.ciclos = {};
       if (ids.length) {
-        const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, status, cliente, codigo_peca').in('id', ids));
+        const cs = await G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, aberto_em, origem, status, cliente, codigo_peca').in('id', ids));
         cs.forEach((c) => (D.ciclos[c.id] = c));
       }
     }
@@ -536,7 +536,7 @@
             <td><input type="checkbox" data-sel="${g.codigo}" ${sel.has(g.codigo) ? 'checked' : ''} aria-label="Selecionar ${g.codigo}"></td>
             <td><strong class="mono">${G.esc(g.codigo)}</strong>${g.descricao ? `<span class="sub">${G.esc(g.descricao)}</span>` : ''}</td>
             <td><span class="selo ${s.cls}">${s.nome}</span>${g.situacao_motivo ? `<span class="sub">${G.esc(g.situacao_motivo)}</span>` : ''}</td>
-            <td>${c ? `<span class="mono">${G.esc(c.codigo)}</span> ${G.seloStatus(c.status)}<span class="sub">${G.esc(c.cliente)} · ${G.esc(c.codigo_peca)}</span>` : '<span class="muted">—</span>'}</td>
+            <td>${c ? `<strong>${G.esc(c.codigo_peca)}</strong> ${G.seloStatus(c.status)}<span class="sub">${G.esc(c.cliente)}${G.diaCurto(c) ? ' · ' + G.esc(G.diaCurto(c)) : ''} · <span class="lote-cod">${G.esc(G.loteCurto(c))}</span></span>` : '<span class="muted">—</span>'}</td>
             <td>${g.tag_uid ? `<span class="mono pequeno">${G.esc(g.tag_uid)}</span>` : '<span class="selo esmaltacao sem-ponto" title="Sem tag NFC: use o QR code">Sem tag · usa QR</span>'}</td>
             <td class="num">${g.total_ciclos}</td>
             <td class="acoes">
@@ -1201,24 +1201,25 @@
     // LOTES (cancelar antes da Expedição)
     // =================================================================
     async function abaLotes(sec) {
-      const buscarLotes = () => G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
+      const buscarLotes = () => G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
         .in('status', ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem'])
         .order('aberto_em', { ascending: false }));
       let cs = await buscarLotes();
       sec.innerHTML = `
         <div class="barra"><input class="input" type="search" placeholder="Buscar lote, gaiola, peça ou cliente" data-busca>
           <span class="muted pequeno" style="flex:1">Só dá para cancelar antes da Expedição registrar. O lote fica no histórico como Cancelado, com o motivo, e a tag fica disponível.</span></div>
-        <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Lote</th><th>Aberto</th><th>Cliente</th><th>Peça</th><th class="num">Qtd</th><th>Situação</th><th></th></tr></thead><tbody></tbody></table></div>`;
+        <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th>Aberto</th><th class="num">Qtd</th><th>Situação</th><th>Lote</th><th></th></tr></thead><tbody></tbody></table></div>`;
       const busca = G.$('[data-busca]', sec);
       const desenhar = () => {
         const t = busca.value.trim().toUpperCase();
         const ls = cs.filter((c) => !t || [c.codigo, c.gaiola, c.codigo_peca, c.cliente].join(' ').toUpperCase().includes(t));
         G.$('tbody', sec).innerHTML = ls.length ? ls.map((c) => `<tr>
-          <td class="mono"><strong>${G.esc(c.codigo)}</strong>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao">EXTERNA</span>' : ''}</td>
+          <td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td>
           <td>${G.fmtDataHora(c.aberto_em)}<span class="sub">${G.esc(c.producao_por || c.esmaltacao_por || '')}</span></td>
-          <td>${G.esc(c.cliente)}</td><td>${G.esc(c.codigo_peca)}</td><td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td>
+          <td class="num">${G.fmtNum(c.quantidade)}</td><td>${G.seloStatus(c.status)}</td>
+          <td><span class="lote-cod">${G.esc(G.loteCurto(c))}</span>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EXTERNA</span>' : ''}</td>
           <td class="acoes"><a class="btn btn-pequeno" href="historico.html?ciclo=${c.id}">Histórico</a> <button class="btn btn-pequeno btn-contorno-perigo" data-cancelar="${c.id}">Cancelar</button></td></tr>`).join('')
-          : `<tr><td colspan="7" class="vazio">${cs.length ? 'Nada encontrado.' : 'Nenhum lote aberto antes da Expedição.'}</td></tr>`;
+          : `<tr><td colspan="8" class="vazio">${cs.length ? 'Nada encontrado.' : 'Nenhum lote aberto antes da Expedição.'}</td></tr>`;
       };
       busca.addEventListener('input', desenhar);
       desenhar();

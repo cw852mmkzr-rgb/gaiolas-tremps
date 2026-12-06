@@ -114,7 +114,7 @@
         const [prod, exped, justsTodas, recusas, saldo, prog, naoPerda] = await Promise.all([
           G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, data_apontamento, cliente, codigo_peca, quantidade, quantidade_original, aberto_em')
             .gte('data_apontamento', iniTudo).lte('data_apontamento', p.fim).neq('status', 'cancelada')),
-          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada, excesso, producao_por, esmaltacao_por')
+          G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada, excesso, producao_por, esmaltacao_por')
             .gte('expedicao_em', tsIni).lt('expedicao_em', tsFim)),
           G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_id, motivo_nome, quantidade, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
           G.todos(() => G.sb.from('gaiola_eventos').select(`id, criado_em, ciclo_id, motivo, ${lote}`).eq('acao', 'recusar').gte('criado_em', tsIni).lt('criado_em', tsFim)),
@@ -351,9 +351,9 @@
             </div>
             <div class="card">
               <h3><span>Lotes mais demorados</span><small>top 10</small></h3>
-              ${r.at.exped.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Lote</th><th>Peça</th><th class="num">Tempo</th></tr></thead>
+              ${r.at.exped.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th class="num">Tempo</th><th>Lote</th></tr></thead>
                 <tbody>${r.at.exped.filter((c) => c.aberto_em).map((c) => ({ c, h: (new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000 })).sort((a, b) => b.h - a.h).slice(0, 10)
-                  .map(({ c, h }) => `<tr><td class="mono"><a href="historico.html?ciclo=${c.id}">${G.esc(c.codigo)}</a></td><td>${G.esc(c.codigo_peca)}</td><td class="num">${h > limiteLento && limiteLento ? `<strong style="color:#9a3412">${horas(h)}</strong>` : horas(h)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">—</div>'}
+                  .map(({ c, h }) => `<tr><td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td><td class="num">${h > limiteLento && limiteLento ? `<strong style="color:#9a3412">${horas(h)}</strong>` : horas(h)}</td><td><a class="lote-cod" href="historico.html?ciclo=${c.id}">${G.esc(G.loteCurto(c))}</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">—</div>'}
             </div>
           </div>
         </div>
