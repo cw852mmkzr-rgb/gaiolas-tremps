@@ -147,7 +147,8 @@
       { k: 'embalado', rotulo: 'Embalado hoje', cor: COR.expedicao, sub: 'peças', lista: 'expedido' },
       { k: 'sobras', rotulo: 'Sobras no estoque', cor: COR.roxo, sub: 'peças', lista: 'sobras' },
       { k: 'perdas', rotulo: 'Perdas do dia', cor: COR.vermelho, sub: 'peças', lista: 'perdas' },
-      { k: 'retrabalho', rotulo: 'Retrabalho pendente', cor: COR.retrabalho, sub: 'peças', lista: 'retrabalho' },
+      { k: 'ret_hoje', rotulo: 'Retrabalho hoje', cor: COR.retrabalho, sub: 'peças', lista: 'ret_hoje' },
+      { k: 'retrabalho', rotulo: 'Faltas para justificar', cor: COR.retrabalho, sub: 'peças', lista: 'retrabalho' },
       { k: 'pendencias', rotulo: 'Recusas a corrigir', cor: COR.vermelho, sub: 'lotes', lista: 'pendencias' },
     ];
     G.$('[data-cards]', app).innerHTML = CARDS.map((c) => `
@@ -170,18 +171,19 @@
       const inicio = `${hoje}T00:00:00-03:00`;
       try {
         const campos = 'id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_em, jateamento_liberado_em, esmaltacao_em, recebido_em, expedicao_em, total_embalado, recebido, falta, falta_justificada, sobra_gerada';
-        const [ativos, apontadosHoje, expedidosHoje, sobras, justs, naoPerda] = await Promise.all([
+        const [ativos, apontadosHoje, expedidosHoje, sobras, justs, naoPerda, retHoje] = await Promise.all([
           G.q(G.sb.from('gaiola_ciclos').select(campos).in('status', ATIVOS)),
           G.q(G.sb.from('gaiola_ciclos').select('quantidade, origem').eq('data_apontamento', hoje).neq('status', 'cancelada')),
           G.q(G.sb.from('gaiola_ciclos').select(campos).gte('expedicao_em', inicio)),
           G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
           G.q(G.sb.from('gaiola_justificativas').select('motivo_id, motivo_nome, quantidade').gte('criado_em', inicio)),
           G.motivosNaoPerda(),
+          G.q(G.sb.from('gaiola_retrabalho_apont').select('codigo_peca, defeito_nome, quantidade, gaiola_defeitos(codigo)').eq('data', hoje)),
         ]);
         // "Recuperadas" (nao_e_perda) voltam para o lote: não são perda
         const perdas = justs.filter((j) => !naoPerda.has(j.motivo_id));
         const recuperadas = justs.filter((j) => naoPerda.has(j.motivo_id));
-        D = { ativos, apontadosHoje, expedidosHoje, sobras, perdas, recuperadas };
+        D = { ativos, apontadosHoje, expedidosHoje, sobras, perdas, recuperadas, retHoje };
         G.$('[data-erro]', app).classList.add('oculto');
         G.$('[data-vivo]', app).classList.remove('off');
         G.$('[data-vivo]', app).textContent = 'Ao vivo';
@@ -231,7 +233,13 @@
       perdas.forEach((p) => porMotivo.set(p.motivo_nome, (porMotivo.get(p.motivo_nome) || 0) + p.quantidade));
       setDet('perdas', ([...porMotivo.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => linhaDet(G.esc(k), G.fmtNum(v))).join('') || '<span class="muted">Nenhuma perda justificada hoje</span>')
         + (D.recuperadas.length ? linhaDet('Recuperadas (não é perda)', G.fmtNum(soma(D.recuperadas))) : ''));
-      // Retrabalho pendente: faltas que a Expedição achou e o Retrabalho ainda não justificou
+      // Retrabalho hoje: defeitos apontados pelo Retrabalho (quadro FOC044) e o mais comum
+      const porDef = new Map();
+      D.retHoje.forEach((a) => { const k = `${(a.gaiola_defeitos || {}).codigo ?? ''} · ${a.defeito_nome}`; porDef.set(k, (porDef.get(k) || 0) + a.quantidade); });
+      const defOrd = [...porDef.entries()].sort((a, b) => b[1] - a[1]);
+      setV('ret_hoje', G.fmtNum(soma(D.retHoje)));
+      setDet('ret_hoje', defOrd.length ? linhaDet('Mais comum: ' + G.esc(defOrd[0][0]), G.fmtNum(defOrd[0][1])) + linhaDet('Peças com defeito', new Set(D.retHoje.map((a) => a.codigo_peca)).size) : '<span class="muted">Nenhum defeito apontado hoje</span>');
+      // Faltas para justificar: o que a Expedição achou e o retrabalho não cobriu
       const faltas = porStatus(['pendente_justificativa']);
       const pecasRet = faltas.reduce((s, c) => s + (c.falta || 0) - (c.falta_justificada || 0), 0);
       setV('retrabalho', G.fmtNum(pecasRet));
@@ -283,11 +291,20 @@
       if (k === 'patio') return listaLotes('Estoque bruto', porStatus(['disponivel_esmaltacao', 'aguardando_jateamento', 'correcao_producao']));
       if (k === 'esmaltar') return listaLotes('A esmaltar', porStatus(['disponivel_esmaltacao']));
       if (k === 'pendencias') return listaLotes('Recusas a corrigir', porStatus(['correcao_producao']));
+      if (k === 'ret_hoje') {
+        const m = new Map();
+        D.retHoje.forEach((a) => { const kk = `${(a.gaiola_defeitos || {}).codigo ?? ''} · ${a.defeito_nome}`; m.set(kk, (m.get(kk) || 0) + a.quantidade); });
+        return G.modal({
+          titulo: 'Retrabalho hoje por defeito',
+          corpo: m.size ? `<div class="lista-lotes">${[...m.entries()].sort((a, b) => b[1] - a[1]).map(([k2, v]) => `<div class="linha-lote"><div>${G.esc(k2)}</div><div class="q">${G.fmtNum(v)} pç</div></div>`).join('')}</div>` : '<div class="vazio">Nenhum defeito apontado hoje.</div>',
+          botoes: [{ texto: 'Fechar' }],
+        });
+      }
       if (k === 'retrabalho') {
         // lista própria: previsto × chegou × falta, do mais antigo para o mais novo (desde a Expedição)
         const ls = porStatus(['pendente_justificativa']).slice().sort((a, b) => String(a.expedicao_em).localeCompare(String(b.expedicao_em)));
         return G.modal({
-          titulo: `Retrabalho pendente — ${ls.length} ${ls.length === 1 ? 'lote' : 'lotes'}`,
+          titulo: `Faltas para justificar — ${ls.length} ${ls.length === 1 ? 'lote' : 'lotes'}`,
           corpo: ls.length ? `<div class="lista-lotes">${ls.map((c) => `
             <div class="linha-lote">
               <div>${G.cabecalhoLote(c, { tamanho: 'medio' })}
@@ -327,6 +344,7 @@
     G.sb.channel('gerencia')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_ciclos' }, agendar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_justificativas' }, agendar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_retrabalho_apont' }, agendar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gaiola_estoque_mov' }, agendar)
       .subscribe();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(); });

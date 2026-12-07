@@ -111,21 +111,25 @@
       const tsIni = G.inicioDia(iniTudo), tsFim = G.inicioDia(G.somaDias(p.fim, 1));
       try {
         const lote = 'gaiola_ciclos(codigo, cliente, codigo_peca, quantidade, origem)';
-        const [prod, exped, justsTodas, recusas, saldo, prog, naoPerda] = await Promise.all([
+        const [prod, exped, justsTodas, recusas, saldo, prog, naoPerda, apont, esmLotes] = await Promise.all([
           G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, origem, status, data_apontamento, cliente, codigo_peca, quantidade, quantidade_original, aberto_em')
             .gte('data_apontamento', iniTudo).lte('data_apontamento', p.fim).neq('status', 'cancelada')),
           G.todos(() => G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, esmaltacao_em, expedicao_em, total_embalado, sobra_gerada, sobra_usada, recebido, falta, falta_justificada, excesso, producao_por, esmaltacao_por')
             .gte('expedicao_em', tsIni).lt('expedicao_em', tsFim)),
-          G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_id, motivo_nome, quantidade, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
+          G.todos(() => G.sb.from('gaiola_justificativas').select(`id, motivo_id, motivo_nome, quantidade, automatica, criado_em, ciclo_id, ${lote}`).gte('criado_em', tsIni).lt('criado_em', tsFim)),
           G.todos(() => G.sb.from('gaiola_eventos').select(`id, criado_em, ciclo_id, motivo, ${lote}`).eq('acao', 'recusar').gte('criado_em', tsIni).lt('criado_em', tsFim)),
           G.q(G.sb.from('gaiola_estoque_saldo').select('*')),
           G.todos(() => G.sb.from('gaiola_programacao_status').select('*').gte('data', p.ini).lte('data', p.fim)),
           G.motivosNaoPerda(),
+          G.todos(() => G.sb.from('gaiola_retrabalho_apont').select('data, codigo_peca, defeito_id, defeito_nome, quantidade, consumido, gaiola_defeitos(codigo, ordem)')
+            .gte('data', iniTudo).lte('data', p.fim)),
+          G.todos(() => G.sb.from('gaiola_ciclos').select('codigo_peca, quantidade, esmaltacao_em').neq('status', 'cancelada')
+            .gte('esmaltacao_em', tsIni).lt('esmaltacao_em', tsFim)),
         ]);
         if (meu !== pedido) return;
         // "Recuperadas" (nao_e_perda) voltaram para o lote: não são perda
         const justs = justsTodas.filter((j) => !naoPerda.has(j.motivo_id));
-        D = { prod, exped, justs, recusas, saldo, prog };
+        D = { prod, exped, justs, recusas, saldo, prog, apont, esmLotes };
         G.$('[data-erro]', app).classList.add('oculto');
         desenhar();
       } catch (e) {
@@ -148,6 +152,8 @@
         exped: D.exped.filter((c) => em(dia(c.expedicao_em), ini, fim) && okPeca(c.codigo_peca)),
         justs: D.justs.filter((j) => em(dia(j.criado_em), ini, fim) && okPeca(lc(j).codigo_peca)),
         recusas: D.recusas.filter((r) => em(dia(r.criado_em), ini, fim) && okPeca(lc(r).codigo_peca)),
+        apont: D.apont.filter((a) => em(a.data, ini, fim) && okPeca(a.codigo_peca)),
+        esm: D.esmLotes.filter((c) => em(dia(c.esmaltacao_em), ini, fim) && okPeca(c.codigo_peca)),
       });
       return { f, at: per(P.ini, P.fim), an: per(P.anterior.ini, P.anterior.fim),
         saldo: D.saldo.filter((s) => okPeca(s.codigo_peca)), prog: D.prog.filter((x) => okPeca(x.codigo_peca)) };
@@ -219,6 +225,64 @@
       r.at.justs.forEach((j) => { g(lc(j)[chave] || '—').perda += j.quantidade; });
       r.at.recusas.forEach((e) => { const x = g(lc(e)[chave] || '—'); x.recusas++; x.recusaPecas += lc(e).quantidade || 0; });
       return [...m.values()].map((x) => ({ ...x, leadMedio: x.lead.length ? x.lead.reduce((s, v) => s + v, 0) / x.lead.length : null, leadMax: x.lead.length ? Math.max(...x.lead) : null }));
+    }
+
+    // ----------------------------------------------------------------
+    // Retrabalho (defeitos apontados — papel FOC044). 07/12/2026
+    //   % rejeição = Total de Rejeição (defeitos) ÷ Total Esmaltação (lotes que iniciaram a esmaltação)
+    //   % falta coberta = falta justificada automaticamente pelo retrabalho ÷ falta justificada
+    // ----------------------------------------------------------------
+    const normPeca = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    function calcRetrabalho(r) {
+      const ap = r.at.apont, esm = r.at.esm;
+      const rej = soma(ap, 'quantidade'), esmTot = soma(esm, 'quantidade');
+      const auto = soma(r.at.justs.filter((j) => j.automatica), 'quantidade'), mao = soma(r.at.justs.filter((j) => !j.automatica), 'quantidade');
+      const sobrou = ap.reduce((t, a) => t + a.quantidade - (a.consumido || 0), 0);
+      const def = new Map();
+      ap.forEach((a) => { const k = a.defeito_id; const g = def.get(k) || { codigo: (a.gaiola_defeitos || {}).codigo, ordem: (a.gaiola_defeitos || {}).ordem, nome: a.defeito_nome, pecas: 0 }; g.pecas += a.quantidade; def.set(k, g); });
+      const ranking = [...def.values()].sort((a, b) => b.pecas - a.pecas);
+      const pecas = new Map();
+      const pg = (cod) => { const k = normPeca(cod); if (!pecas.has(k)) pecas.set(k, { nome: cod, rej: 0, esm: 0, def: new Map() }); return pecas.get(k); };
+      ap.forEach((a) => { const g = pg(a.codigo_peca); g.rej += a.quantidade; g.def.set(a.defeito_nome, (g.def.get(a.defeito_nome) || 0) + a.quantidade); });
+      esm.forEach((c) => { pg(c.codigo_peca).esm += c.quantidade; });
+      const porPeca = [...pecas.values()].filter((g) => g.rej > 0).sort((a, b) => b.rej - a.rej);
+      const dias = new Map();
+      ap.forEach((a) => { const k = chaveGrao(a.data); const g = dias.get(k) || { k, rotulo: rotuloGrao(k), apontado: 0, abatido: 0, sobrou: 0 }; g.apontado += a.quantidade; g.abatido += a.consumido || 0; g.sobrou += a.quantidade - (a.consumido || 0); dias.set(k, g); });
+      const porDia = [...dias.values()].sort((a, b) => a.k.localeCompare(b.k));
+      return { rej, rejAnt: soma(r.an.apont, 'quantidade'), esmTot, auto, mao, sobrou, ranking, porPeca, porDia };
+    }
+    function secaoRetrabalho(r) {
+      const k = calcRetrabalho(r);
+      D._ret = k;
+      const maxDef = k.ranking.length ? k.ranking[0].pecas : 0;
+      return `<div class="secao">
+          <h2>Retrabalho</h2>
+          <p class="muted pequeno">Defeitos apontados pelo Retrabalho durante a esmaltação (quadro FOC044). % de rejeição = Total de Rejeição ÷ Total Esmaltação (peças dos lotes que iniciaram a esmaltação no período). O saldo que sobrou é retrabalho sem lote com falta para abater: peça separada a mais ou contagem errada na Expedição.</p>
+          <div class="kpis" style="margin-bottom:12px">
+            <div class="kpi-tile"><span>Retrabalho (defeitos)</span><b>${G.fmtNum(k.rej)}</b><small>${G.deltaHTML(k.rej, k.rejAnt, { maiorEhBom: false })}</small></div>
+            <div class="kpi-tile"><span>% de rejeição</span><b>${pct(k.rej, k.esmTot)}</b><small>sobre ${G.fmtNum(k.esmTot)} pç esmaltadas</small></div>
+            <div class="kpi-tile"><span>Falta coberta pelo retrabalho</span><b>${pct(k.auto, k.auto + k.mao)}</b><small>${G.fmtNum(k.auto)} automático × ${G.fmtNum(k.mao)} na mão</small></div>
+            <div class="kpi-tile"><span>Saldo que sobrou</span><b>${G.fmtNum(k.sobrou)}</b><small>apontado e não abatido em lote</small></div>
+          </div>
+          <div class="duas">
+            <div class="card">
+              <h3><span>Ranking de defeitos</span><small>${G.fmtNum(k.rej)} pç</small></h3>
+              ${k.ranking.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nº</th><th>Defeito</th><th class="num">Peças</th><th class="num">%</th><th></th></tr></thead>
+                <tbody>${k.ranking.map((d) => `<tr><td class="num"><strong>${d.codigo ?? '—'}</strong></td><td>${G.esc(d.nome)}</td><td class="num">${G.fmtNum(d.pecas)}</td><td class="num">${pct(d.pecas, k.rej)}</td><td class="barra">${barra(d.pecas, maxDef, COR.perda)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum defeito apontado no período.</div>'}
+            </div>
+            <div class="card">
+              <h3><span>Defeitos por peça</span><small>% de rejeição</small></h3>
+              ${k.porPeca.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Peça</th><th class="num">Rejeição</th><th class="num">Esmaltação</th><th class="num">% rejeição</th><th>Defeito mais comum</th></tr></thead>
+                <tbody>${k.porPeca.map((g) => { const top = [...g.def.entries()].sort((a, b) => b[1] - a[1])[0]; return `<tr><td><strong>${G.esc(g.nome)}</strong></td><td class="num">${G.fmtNum(g.rej)}</td><td class="num">${G.fmtNum(g.esm)}</td><td class="num">${pct(g.rej, g.esm)}</td><td>${top ? `${G.esc(top[0])} (${G.fmtNum(top[1])})` : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio">—</div>'}
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3><span>Retrabalho por ${grao === 'dia' ? 'dia' : grao === 'semana' ? 'semana' : 'mês'}</span><small>apontado, abatido em lote e o que sobrou</small></h3>
+            ${k.porDia.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Período</th><th class="num">Apontado</th><th class="num">Abatido da falta</th><th class="num">Sobrou (sem lote)</th></tr></thead>
+              <tbody>${k.porDia.map((g) => `<tr><td>${G.esc(g.rotulo)}</td><td class="num">${G.fmtNum(g.apontado)}</td><td class="num">${G.fmtNum(g.abatido)}</td><td class="num">${G.fmtNum(g.sobrou)}</td></tr>`).join('')}
+                <tr><td><strong>Total</strong></td><td class="num"><strong>${G.fmtNum(k.rej)}</strong></td><td class="num"><strong>${G.fmtNum(k.rej - k.sobrou)}</strong></td><td class="num"><strong>${G.fmtNum(k.sobrou)}</strong></td></tr></tbody></table></div>` : '<div class="vazio">—</div>'}
+          </div>
+        </div>`;
     }
 
     // ----------------------------------------------------------------
@@ -339,6 +403,8 @@
               : '<div class="vazio">Nenhuma peça a mais no período.</div>'}
           </div>
         </div>
+
+        ${secaoRetrabalho(r)}
 
         <div class="secao">
           <h2>Lead time — do apontamento até a Expedição</h2>
@@ -479,6 +545,10 @@
           'Sobra usada': c.sobra_usada, 'Sobra gerada': c.sobra_gerada, Chegou: c.recebido, Falta: c.falta, 'A mais': c.excesso || 0,
           'Lead time (h)': c.aberto_em ? +((new Date(c.expedicao_em) - new Date(c.aberto_em)) / 3600000).toFixed(1) : '', Status: G.statusInfo(c.status).nome })));
         aba('Perda real', k.r.at.justs.map((j) => ({ Quando: G.fmtDataHora(j.criado_em), Lote: (j.gaiola_ciclos || {}).codigo, Cliente: (j.gaiola_ciclos || {}).cliente, Peça: (j.gaiola_ciclos || {}).codigo_peca, Motivo: j.motivo_nome, Peças: j.quantidade })));
+        const rt = D._ret || { ranking: [], porPeca: [], porDia: [] };
+        aba('Retrabalho por defeito', rt.ranking.map((d) => ({ 'Nº': d.codigo, Defeito: d.nome, Peças: d.pecas })));
+        aba('Retrabalho por peça', rt.porPeca.map((g) => ({ Peça: g.nome, 'Total de rejeição': g.rej, 'Total esmaltação': g.esm, '% rejeição': g.esm ? +((g.rej / g.esm) * 100).toFixed(2) : '' })));
+        aba('Retrabalho por período', rt.porDia.map((g) => ({ Período: g.rotulo, Apontado: g.apontado, 'Abatido da falta': g.abatido, 'Sobrou (sem lote)': g.sobrou })));
         aba('Recusas', k.r.at.recusas.map((e) => ({ Quando: G.fmtDataHora(e.criado_em), Lote: (e.gaiola_ciclos || {}).codigo, Cliente: (e.gaiola_ciclos || {}).cliente, Peça: (e.gaiola_ciclos || {}).codigo_peca, Peças: (e.gaiola_ciclos || {}).quantidade, Motivo: e.motivo })));
         aba('Programado x realizado', k.r.prog.map((x) => ({ Dia: x.data, Ordem: x.ordem, Cliente: x.cliente, Peça: x.codigo_peca, Programado: x.programado, Realizado: x.realizado })));
         aba('Sobras paradas', k.sobras.map((s) => ({ Peça: s.codigo_peca, Cliente: s.cliente, Peças: s.saldo, 'Dias parada': s.dias, 'Última movimentação': G.fmtDataHora(s.ultima_mov) })));

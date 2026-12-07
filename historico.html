@@ -182,7 +182,7 @@
         G.q(G.sb.from('gaiola_ciclos_resumo').select('*').eq('id', id).maybeSingle()),
         G.q(G.sb.from('gaiola_eventos').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_erros').select('*').eq('ciclo_id', id).order('detectado_em')),
-        G.q(G.sb.from('gaiola_justificativas').select('*, gaiola_motivos(nao_e_perda)').eq('ciclo_id', id).order('criado_em')),
+        G.q(G.sb.from('gaiola_justificativas').select('*, gaiola_motivos(nao_e_perda), gaiola_defeitos(codigo)').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_estoque_mov').select('*').eq('ciclo_id', id).order('criado_em')),
         G.q(G.sb.from('gaiola_folha_alteracoes').select('*').eq('ciclo_id', id).order('criado_em')),
         nomesCelulares(),
@@ -257,9 +257,17 @@
             <td>${r.corrigido_por ? `${G.esc(r.corrigido_por)} <span class="muted pequeno">${G.fmtDataHora(r.corrigido_em)}</span>` : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td>
             <td>${G.esc(r.motivo || '—')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
 
-        ${justs.length ? `<div class="card"><div class="titulo-secao">Justificativas da falta</div><div class="tabela-wrap"><table class="tabela">
-          <thead><tr><th>Quando</th><th>Motivo</th><th class="num">Qtd</th><th>Obs.</th><th>Quem</th></tr></thead>
-          <tbody>${justs.map((j) => `<tr><td>${G.fmtDataHora(j.criado_em)}</td><td>${G.esc(j.motivo_nome)}${(j.gaiola_motivos || {}).nao_e_perda ? ' <span class="selo ok sem-ponto">não é perda</span>' : ''}</td><td class="num">${G.fmtNum(j.quantidade)}</td><td>${G.esc(j.obs || '—')}</td><td>${G.esc(j.responsavel)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+        ${justs.length ? (() => {
+          // falta = do retrabalho (abatido do saldo de defeitos apontados, por defeito) + justificada na mão (por motivo)
+          const auto = justs.filter((j) => j.automatica), mao = justs.filter((j) => !j.automatica);
+          const soma = (ls) => ls.reduce((t, j) => t + j.quantidade, 0);
+          const tab = (ls, rot) => `<div class="tabela-wrap"><table class="tabela">
+            <thead><tr><th>Quando</th><th>${rot}</th><th class="num">Qtd</th><th>Obs.</th><th>Quem</th></tr></thead>
+            <tbody>${ls.map((j) => `<tr><td>${G.fmtDataHora(j.criado_em)}</td><td>${j.automatica && j.gaiola_defeitos ? `<b>${j.gaiola_defeitos.codigo}</b> · ` : ''}${G.esc(j.motivo_nome)}${(j.gaiola_motivos || {}).nao_e_perda ? ' <span class="selo ok sem-ponto">não é perda</span>' : ''}</td><td class="num">${G.fmtNum(j.quantidade)}</td><td>${G.esc(j.obs || '—')}</td><td>${G.esc(j.responsavel)}</td></tr>`).join('')}</tbody></table></div>`;
+          return `<div class="card"><div class="titulo-secao">Justificativas da falta</div>
+            ${auto.length ? `<h3 class="pequeno" style="margin:6px 0">Do retrabalho (defeitos apontados) — ${G.fmtNum(soma(auto))} pç</h3>${tab(auto, 'Defeito')}` : ''}
+            ${mao.length ? `<h3 class="pequeno" style="margin:12px 0 6px">Justificada na mão — ${G.fmtNum(soma(mao))} pç</h3>${tab(mao, 'Motivo')}` : ''}</div>`;
+        })() : ''}
 
         ${movs.length ? `<div class="card"><div class="titulo-secao">Estoque de sobras (sobra de embalagem, não é perda)</div><div class="tabela-wrap"><table class="tabela">
           <thead><tr><th>Quando</th><th>Tipo</th><th class="num">Qtd</th><th>Motivo</th><th>Quem</th></tr></thead>

@@ -103,7 +103,9 @@
       const recup = soma(recuperadas, 'quantidade');
       const lc = (x) => x.gaiola_ciclos || {};
 
-      const porMotivo = agrupar(justs, (j) => j.motivo_nome, (j) => j.quantidade);
+      // falta = retrabalho (defeitos apontados, abatidos sozinhos) + perda sem retrabalho (justificada na mão)
+      const perdaRet = soma(justs.filter((j) => j.automatica), 'quantidade'), perdaMao = soma(justs.filter((j) => !j.automatica), 'quantidade');
+      const porMotivo = agrupar(justs, (j) => (j.automatica ? 'Retrabalho · ' : 'Na mão · ') + j.motivo_nome, (j) => j.quantidade);
       const previstoPorPeca = new Map(), previstoPorCliente = new Map();
       expedidos.forEach((c) => {
         previstoPorPeca.set(c.codigo_peca, (previstoPorPeca.get(c.codigo_peca) || 0) + c.quantidade);
@@ -128,11 +130,13 @@
           <div class="kpi-tile"><span>Falta sem justificar (agora)</span><b>${G.fmtNum(faltaPend)}</b><small>${pend.filter((c) => c.status === 'pendente_justificativa').length} lote(s) — ainda não é perda</small></div>
           <div class="kpi-tile"><span>Sobra de embalagem</span><b>${G.fmtNum(sobra)}</b><small>foi para o estoque — <strong>não é perda</strong></small></div>
           <div class="kpi-tile"><span>Erros de etiqueta</span><b>${errosEtiqueta.length}</b><small>${new Set(errosEtiqueta.map((r) => r.ciclo_id)).size} lote(s)</small></div>
-          <div class="kpi-tile"><span>Recuperadas</span><b>${G.fmtNum(recup)}</b><small>voltaram para o lote no Retrabalho — <strong>não é perda</strong></small></div>
+          <div class="kpi-tile"><span>Retrabalho (defeitos)</span><b>${G.fmtNum(perdaRet)}</b><small>apontados pelo Retrabalho e abatidos da falta sozinhos</small></div>
+          <div class="kpi-tile"><span>Perda sem retrabalho</span><b>${G.fmtNum(perdaMao)}</b><small>justificada na mão (o retrabalho não cobriu)</small></div>
+          ${recup ? `<div class="kpi-tile"><span>Recuperadas</span><b>${G.fmtNum(recup)}</b><small>voltaram para o lote — <strong>não é perda</strong></small></div>` : ''}
           <div class="kpi-tile"><span>Peças a mais</span><b>${G.fmtNum(aMaisPecas)}</b><small>em ${aMais.length} lote(s) — só registro</small></div>
         </div>
 
-        <div class="secao"><h2>Perda real</h2><p class="muted pequeno">Faltas justificadas pelo Retrabalho no período ("Recuperadas" não entram: voltaram para o lote). O % por peça e por cliente é sobre o previsto dos lotes daquela peça/cliente que chegaram na Expedição no período.</p>
+        <div class="secao"><h2>Perda real</h2><p class="muted pequeno">Faltas do período: "Retrabalho ·" = defeitos apontados pelo Retrabalho e abatidos sozinhos; "Na mão ·" = diferença justificada pelo Retrabalho ("Recuperadas" não entram). O % por peça e por cliente é sobre o previsto dos lotes daquela peça/cliente que chegaram na Expedição no período.</p>
           <div class="tres">${tabelaGrupo('Por motivo', porMotivo)}${tabelaGrupo('Por peça', porPeca, previstoPorPeca)}${tabelaGrupo('Por cliente', porCliente, previstoPorCliente)}</div>
         </div>
 

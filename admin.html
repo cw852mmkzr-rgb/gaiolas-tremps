@@ -23,6 +23,8 @@
     .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
     .barra .input { max-width: 280px; min-height: 40px; }
     .barra .espaco { flex: 1; }
+    .ordem-mover { display: inline-flex; gap: 4px; }
+    .ordem-mover .btn { min-width: 34px; padding: 4px 8px; }
     .setores-escolha { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
     .setores-escolha label { border: 2px solid var(--line-2); border-radius: var(--raio); padding: 14px 8px; text-align: center; font-weight: 700; cursor: pointer; user-select: none; }
     .setores-escolha input { position: absolute; opacity: 0; pointer-events: none; }
@@ -842,8 +844,23 @@
         },
         colar: { ajuda: 'Código ⇥ Descrição ⇥ Capacidade ⇥ Cliente ⇥ Peça (cliente e peça opcionais).', exemplo: 'CX-50\tCaixa 50\t50\tATLAS\t401-1', ler: (p) => ({ codigo: (p[0] || '').toUpperCase(), descricao: p[1] || '', capacidade: parseInt(p[2], 10), cliente: p[3] || '', codigo_peca: (p[4] || '').toUpperCase(), ativo: true }) },
       },
+      // Quadro de defeitos do Retrabalho (papel FOC044). O número é o da coluna no formulário. (07/12/2026)
+      defeitos: {
+        titulo: 'Defeitos (quadro do Retrabalho)', tabela: 'gaiola_defeitos', ordem: 'ordem', chave: 'id',
+        colunas: [
+          ['Ordem', (r) => `<span class="ordem-mover"><button class="btn btn-pequeno" data-mover-def="${r.id}" data-dir="-1" title="Subir">↑</button><button class="btn btn-pequeno" data-mover-def="${r.id}" data-dir="1" title="Descer">↓</button></span>`],
+          ['Nº no formulário', (r) => `<strong class="num">${r.codigo}</strong>`], ['Defeito', (r) => `<strong>${G.esc(r.nome)}</strong>`],
+        ],
+        busca: (r) => `${r.codigo} ${r.nome}`,
+        campos: [
+          { k: 'codigo', t: 'Número no formulário FOC044', tipo: 'num', obrig: true },
+          { k: 'nome', t: 'Defeito', max: 80, obrig: true },
+          { k: 'ordem', t: 'Ordem (posição no quadro)', tipo: 'num' },
+        ],
+        salvar: (d, r) => G.rpc('gaiola_salvar_defeito', { p_id: r ? r.id : null, p_codigo: d.codigo, p_nome: d.nome, p_ordem: d.ordem, p_ativo: d.ativo }),
+      },
       motivos: {
-        titulo: 'Motivos de falta', tabela: 'gaiola_motivos', ordem: 'ordem', chave: 'nome',
+        titulo: 'Motivos da justificativa manual da falta', tabela: 'gaiola_motivos', ordem: 'ordem', chave: 'nome',
         colunas: [
           ['Ordem', (r) => `<span class="num">${r.ordem}</span>`], ['Motivo', (r) => `<strong>${G.esc(r.nome)}</strong>${r.nao_e_perda ? ' <span class="selo ok sem-ponto" title="Volta para o lote: não entra como perda">não é perda</span>' : ''}`],
           ['Erro de produção', (r) => (r.erro_producao ? '<span class="selo vermelho sem-ponto">Sim</span>' : '<span class="muted">Não</span>')],
@@ -862,7 +879,7 @@
 
     async function carregarCad(k) {
       const c = CAD[k];
-      D[k] = await G.q(G.sb.from(c.tabela).select('*').order(c.ordem).order(c.chave));
+      D[k] = await G.q(G.sb.from(c.tabela).select('*').order(c.ordem).order(c.chave === 'id' ? 'codigo' : c.chave));
       if (k === 'clientes') G.$('#dl-clientes').innerHTML = D.clientes.filter((r) => r.ativo).map((r) => `<option value="${G.esc(r.nome)}">`).join('');
       if (k === 'pecas') G.$('#dl-pecas').innerHTML = D.pecas.filter((r) => r.ativo).map((r) => `<option value="${G.esc(r.codigo)}">${G.esc(r.descricao || '')}</option>`).join('');
     }
@@ -902,7 +919,14 @@
       inativos.addEventListener('change', desenhar);
       G.$('[data-novo]', sec).addEventListener('click', () => formCadastro(atual, null, recarregar));
       G.$('[data-colar]', sec).addEventListener('click', () => formColar(atual, recarregar));
-      sec.addEventListener('click', (e) => {
+      sec.addEventListener('click', async (e) => {
+        const mv = e.target.closest('[data-mover-def]');
+        if (mv) {   // ↑ ↓ na ordem do quadro de defeitos
+          mv.disabled = true;
+          try { await G.rpc('gaiola_mover_defeito', { p_id: Number(mv.dataset.moverDef), p_direcao: Number(mv.dataset.dir) }); await recarregar(); }
+          catch (er) { G.toast(er.message, 'erro', 5000); mv.disabled = false; }
+          return;
+        }
         const b = e.target.closest('[data-editar]');
         if (b) formCadastro(atual, D[atual].find((r) => String(r[CAD[atual].chave]) === b.dataset.editar), recarregar);
       });
@@ -938,7 +962,7 @@
             if (novo && D[k].some((x) => String(x[c.chave]).toUpperCase() === String(d[c.chave]).toUpperCase())) {
               throw new Error(`"${d[c.chave]}" já existe. Use Editar.`);
             }
-            await c.salvar(d);
+            await c.salvar(d, r);
             await recarregar();
             G.toast('Salvo.', 'ok');
           } },
