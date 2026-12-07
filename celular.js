@@ -1782,7 +1782,8 @@
   // ---------------- EXPEDIÇÃO: receber e registrar ----------------
   // Expedição (computador, sem leitura de nada). Pedido de 07/12/2026: "Quantidade prevista" e,
   // ao lado, "Quantidade real" para digitar. Não precisa dizer se faltou ou sobrou: menos que o
-  // previsto vira falta (Retrabalho justifica), mais vira "a mais" (só registro). Etiqueta errada e
+  // previsto vira falta (Retrabalho justifica); mais corrige a quantidade do lote e registra erro de
+  // apontamento de quem apontou (sql/expedicao_amais_corrige.sql). Etiqueta errada e
   // observação continuam opcionais. Banco: gaiola_expedicao_confirmar (sql/retrabalho.sql).
   async function telaExpedicao(c) {
     try { await carregarCadastros(); } catch (_) {}   // listas de cliente/peça (só para corrigir etiqueta)
@@ -1823,7 +1824,7 @@
         return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para o Retrabalho justificar.', lote: c, detalhes: det };
       }
       if (r.excesso > 0) {
-        return { titulo: `Registrado: ${G.fmtNum(r.excesso)} peças a mais`, texto: 'Só fica registrado. O lote foi encerrado.', lote: c, detalhes: det };
+        return { titulo: `Registrado: ${G.fmtNum(r.excesso)} peças a mais`, texto: `Quantidade do lote corrigida para ${G.fmtNum(r.recebido)}. Ficou registrado erro de apontamento da ${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}. O lote foi encerrado.`, lote: c, detalhes: det };
       }
       return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', lote: c, detalhes: det };
     };
@@ -1841,7 +1842,7 @@
         be.textContent = `Registrar ${G.fmtNum(n)} — faltam ${G.fmtNum(-dif)}`;
       } else if (dif > 0) {
         res.className = 'resultado mais';
-        res.innerHTML = `${G.fmtNum(dif)} peças a mais<small>Só fica registrado, o lote encerra</small>`;
+        res.innerHTML = `${G.fmtNum(dif)} peças a mais<small>A quantidade do lote vira ${G.fmtNum(n)} e fica registrado erro de apontamento da ${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}</small>`;
         be.textContent = `Registrar ${G.fmtNum(n)} — ${G.fmtNum(dif)} a mais`;
       } else {
         res.className = 'resultado ok';

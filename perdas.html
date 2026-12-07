@@ -148,12 +148,12 @@
               <td>${r.corrigido_por ? G.esc(r.corrigido_por) : '<span class="selo vermelho sem-ponto">Pendente</span>'}</td><td><span class="lote-cod">${G.esc(G.loteCurto(lc(r)))}</span>${lc(r).origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">Elc(r)TERNA</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhum erro de etiqueta no período.</div>'}
         </div>
 
-        <div class="secao"><h2>Peças a mais</h2><p class="muted pequeno">Chegou mais peça do que foi apontado. Só fica registrado (o lote encerra, ninguém corrige). Por peça, mostra se a Produção está apontando menos do que manda.</p>
+        <div class="secao"><h2>Peças a mais</h2><p class="muted pequeno">Chegou mais peça do que foi apontado. A quantidade do lote é corrigida sozinha e fica registrado erro de apontamento de quem apontou (aparece também em Erros). Por peça, mostra se a Produção está apontando menos do que manda.</p>
           ${aMais.length ? `<div class="tres">${tabelaGrupo('Por peça', aMaisPorPeca, previstoPorPeca).replace('Nenhuma perda.', 'Nenhuma.')}</div>
           <div class="tabela-wrap" style="margin-top:12px"><table class="tabela">
             <thead><tr><th>Peça</th><th>Cliente</th><th>Dia</th><th>Expedição em</th><th class="num">Apontado</th><th class="num">Chegou</th><th class="num">A mais</th><th>Quem apontou</th><th>Expedição</th><th>Lote</th></tr></thead>
             <tbody>${aMais.map((c) => `<tr class="linha-lote" data-ciclo="${c.id}"><td><strong>${G.esc(c.codigo_peca)}</strong></td><td>${G.esc(c.cliente)}</td><td>${G.esc(G.diaCurto(c))}</td><td>${G.fmtDataHora(c.expedicao_em)}</td>
-              <td class="num">${G.fmtNum(c.quantidade)}</td><td class="num">${G.fmtNum(c.recebido)}</td><td class="num"><strong>+${G.fmtNum(c.excesso)}</strong></td>
+              <td class="num">${G.fmtNum(c.quantidade - (c.excesso || 0))}</td><td class="num">${G.fmtNum(c.recebido)}</td><td class="num"><strong>+${G.fmtNum(c.excesso)}</strong></td>
               <td>${G.esc((c.origem === 'externa' ? c.esmaltacao_por : c.producao_por) || '—')} <span class="muted pequeno">${c.origem === 'externa' ? 'Esmaltação' : 'Produção'}</span></td><td>${G.esc(c.expedicao_por || '—')}</td><td><span class="lote-cod">${G.esc(G.loteCurto(c))}</span>${c.origem === 'externa' ? ' <span class="selo sem-ponto esmaltacao lote-ext">EcTERNA</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card vazio">Nenhuma peça a mais no período.</div>'}
         </div>
 
