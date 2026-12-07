@@ -59,6 +59,7 @@
     .saida-tab td { border: 1.5px solid #000; padding: 2px 6px; height: 1.55em; line-height: 1.2; }
     .saida-tab td.cod { width: 140px; font-weight: 800; white-space: nowrap; }
     .saida-tab td.qtds { font-variant-numeric: tabular-nums; }
+    .a-mais { color: #1d4ed8; font-weight: 800; }
     .saida-tab td.tot { width: 120px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
     .saida-tab tr.tem td { background: #f2fbf5; }
     .saida-tab tr.extra td.cod { font-style: italic; }
@@ -205,13 +206,13 @@
           }
         } else {
           const cs = await G.q(G.sb.from('gaiola_ciclos')
-            .select('codigo, origem, aberto_em, cliente, codigo_peca, quantidade, quem_fez, pre_inspecao_por, destino, producao_por, esmaltacao_por, status')
+            .select('codigo, origem, aberto_em, cliente, codigo_peca, quantidade, excesso, quem_fez, pre_inspecao_por, destino, producao_por, esmaltacao_por, status')
             .eq('data_apontamento', pedida).order('aberto_em'));
           canceladas = cs.filter((c) => c.status === 'cancelada').length;
           emCorrecao = cs.filter((c) => c.status === 'correcao_producao').length;
           linhas = cs.filter((c) => c.status !== 'cancelada').map((c) => ({
             lote: c.codigo, origem: c.origem, hora: G.fmtHora(c.aberto_em), cliente: c.cliente, codigo_peca: c.codigo_peca,
-            quantidade: c.quantidade, quem_fez: c.quem_fez, pre_inspecao_por: c.pre_inspecao_por, destino: c.destino,
+            quantidade: c.quantidade - (c.excesso || 0), excesso: c.excesso || 0, quem_fez: c.quem_fez,   // apontado + a mais (07/12/2026) pre_inspecao_por: c.pre_inspecao_por, destino: c.destino,
             apontado_por: c.producao_por || c.esmaltacao_por,
           }));
         }
@@ -281,11 +282,11 @@
       const grade = FOLHA.codigos.map((codigo) => ({ codigo, qtds: [], total: 0 }));
       const extras = new Map();
       internas.forEach((l) => {
-        const q = Number(l.quantidade) || 0;
+        const q = Number(l.quantidade) || 0, mais = Number(l.excesso) || 0;
         const i = linhaDoPapel(l.codigo_peca, l.cliente);
         const r = i >= 0 ? grade[i] : extras.get(l.codigo_peca) || extras.set(l.codigo_peca, { codigo: l.codigo_peca, qtds: [], total: 0, extra: true }).get(l.codigo_peca);
-        r.qtds.push(q);
-        r.total += q;
+        r.qtds.push({ q, mais });   // "1.600 +100": apontado e, do lado, o que veio a mais na Expedição
+        r.total += q + mais;
       });
       // códigos que não estão no papel entram antes de RETRABALHO (última linha)
       const ret = grade.findIndex((r) => r.codigo === 'RETRABALHO');
@@ -296,7 +297,7 @@
     function desenhar() {
       const { folha, linhas, canceladas, alteracoes, emCorrecao } = ultimo;
       const internas = linhas.filter((l) => l.origem !== 'externa'), externas = linhas.filter((l) => l.origem === 'externa');
-      const soma = (ls) => ls.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+      const soma = (ls) => ls.reduce((s, l) => s + (Number(l.quantidade) || 0) + (Number(l.excesso) || 0), 0);
       const bruta = soma(internas), ext = soma(externas);
 
       // Situação (fora da folha impressa)
@@ -328,7 +329,7 @@
           <thead><tr><th class="cod">CÓDIGO</th><th>QUANTIDADE</th><th class="tot">TOTAL</th></tr></thead>
           <tbody>${grade.map((r) => `<tr class="${r.total ? 'tem' : ''}${r.extra ? ' extra' : ''}">
             <td class="cod">${G.esc(r.codigo)}</td>
-            <td class="qtds">${r.qtds.map((q) => G.fmtNum(q)).join(' + ')}</td>
+            <td class="qtds">${r.qtds.map((x) => G.fmtNum(x.q) + (x.mais ? ` <b class="a-mais">(+${G.fmtNum(x.mais)})</b>` : '')).join(' + ')}</td>
             <td class="tot">${r.total ? G.fmtNum(r.total) : ''}</td></tr>`).join('')}</tbody>
         </table>
         <div class="saida-geral">TOTAL GERAL: <span>${G.fmtNum(totalGeral)}</span></div>
@@ -339,7 +340,7 @@
       ${linhas.length ? `<details class="card nao-imprimir saida-detalhe"><summary>Gaiolas do dia (detalhe: hora, lote, quem fez) — ${linhas.length}</summary>
         <div class="tabela-wrap" style="margin-top:10px"><table class="tabela">
           <thead><tr><th>Hora</th><th>Peça</th><th>Cliente</th><th class="num">Qtd</th><th>Quem fez</th><th>Pré-inspeção</th><th>Destino</th><th>Apontado por</th><th>Lote</th></tr></thead>
-          <tbody>${linhas.map((l) => `<tr><td>${G.esc(l.hora || '—')}</td><td><strong>${G.esc(l.codigo_peca)}</strong></td><td>${G.esc(l.cliente)}</td><td class="num">${G.fmtNum(l.quantidade)}</td>
+          <tbody>${linhas.map((l) => `<tr><td>${G.esc(l.hora || '—')}</td><td><strong>${G.esc(l.codigo_peca)}</strong></td><td>${G.esc(l.cliente)}</td><td class="num">${G.fmtNum(l.quantidade)}${l.excesso ? ` <b class="a-mais">+${G.fmtNum(l.excesso)}</b>` : ''}</td>
             <td>${G.esc(l.quem_fez || '—')}</td><td>${G.esc(l.pre_inspecao_por || '—')}</td>
             <td>${l.origem === 'externa' ? 'Etiqueta azul' : l.destino === 'jatear' ? 'Jatear' : 'Liberar'}</td><td>${G.esc(l.apontado_por || '—')}</td>
             <td><span class="lote-cod">${G.esc(l.lote || '')}</span></td></tr>`).join('')}</tbody>
@@ -368,7 +369,7 @@
     function fecharFolha() {
       if (!ultimo || ultimo.folha) return;
       const { linhas, emCorrecao } = ultimo;
-      const total = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0), 0);
+      const total = linhas.reduce((s, l) => s + (Number(l.quantidade) || 0) + (Number(l.excesso) || 0), 0);
       G.modal({
         titulo: `Fechar a folha de ${G.fmtData(data)}`,
         corpo: `<div class="pilha">
