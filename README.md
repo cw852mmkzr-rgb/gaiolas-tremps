@@ -12,13 +12,13 @@ Esse endereço fica gravado nas tags NFC, que **nunca são regravadas**: não mu
 
 | Página | Para quem | O que faz |
 |---|---|---|
-| `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=ART-0001`) |
+| `/` (`index.html`) | Celulares dos setores | Login, pareamento (`/?ativar=…`), leitura da gaiola (`/?g=TAG-NFC-1`; o formato antigo `?g=ART-0001` das tags já gravadas continua valendo) |
 | `/admin.html` | Admin | Usuários, celulares, tags, cadastros, alertas, estoque de sobras e cancelamento de lotes |
 | `/gerencia.html` | Gerência e PCP | Painel geral: relógio, números do dia, funil. Numa TV fixa use `/gerencia.html?tv=1` (não sai por inatividade) |
 | `/telao.html` | TV da Expedição (usuário Gerência) | Alterna "ao vivo" e "histórico do dia" a cada `telao_troca_segundos`. Nunca sai sozinho; para trocar de usuário, toque duas vezes no relógio |
 | `/folha.html` | PCP e Gerência veem; **só o Admin fecha** | Folha do dia ao vivo, fechar, alterações depois do fechamento, PDF |
 | `/pcp.html` | (fora do menu por enquanto) | Peça bruta no pátio, programação da esmaltação (versões), programado × realizado. Para voltar: `pronta: true` em `G.PAGINAS` (`shared.js`) |
-| `/historico.html?g=ART-0001` ou `?ciclo=…` | PCP e Gerência | Tudo de uma gaiola ou lote: original × final, números, tempos, foto da etiqueta azul, erros, justificativas, estoque e linha do tempo com o celular de cada ação |
+| `/historico.html?g=TAG-NFC-1` ou `?ciclo=…` | PCP e Gerência | Tudo de uma gaiola ou lote: original × final, números, tempos, foto da etiqueta azul, erros, justificativas, estoque e linha do tempo com o celular de cada ação |
 | `/perdas.html` | PCP e Gerência | Perda real por motivo/peça/cliente ("Recuperadas" não entram), erros de etiqueta (quem errou, deixou passar, achou e corrigiu), peças a mais (só registro, por peça) e pendências agora |
 | `/relatorios.html` | PCP e Gerência | Período com comparação ao anterior, produção e tendência, ranking de peças, perdas e retrabalho, lead time, programado × realizado, sobras paradas, busca de peça, PDF e Excel |
 
@@ -58,9 +58,9 @@ Pareou por engano? No próprio aparelho, embaixo da tela do setor: **Desparear e
 **Excluir** (só Admin): o aparelho para na hora, perde os alarmes e sai da lista. Se nunca registrou nada, é apagado de vez; se já registrou, o nome continua no histórico das gaiolas (`gaiola_excluir_dispositivo`, `sql/excluir_dispositivo.sql`). Para voltar a usar, pareie de novo.
 
 ## Gravar uma tag (NTAG215)
-1. Admin → **Tags** → **+ Cadastrar gaiolas** (piloto: 20 → ART-0001 a ART-0020).
+1. Admin → **Tags** → **+ Cadastrar gaiolas** (piloto: 20 → Tag NFC 1 a Tag NFC 20; no banco `TAG-NFC-1`…). Desde 07/12/2026 o código é TAG-NFC-N (antes ART-0001); `sql/tag_nfc_codigo.sql` renomeou as gaiolas e os lotes.
 2. No **celular Android (Chrome)**, entre no admin → **Tags** → **Gravar tags em sequência**.
-3. Encoste a tag e segure parada: o app grava o link `…/?g=ART-0001` e vincula o UID da tag à gaiola. Toque em **Próxima**.
+3. Encoste a tag e segure parada: o app grava o link `…/?g=TAG-NFC-1` e vincula o UID da tag à gaiola. Toque em **Próxima**.
 
 A tag não é regravada: se ela já tiver o link de outra gaiola, o app recusa.
 Tag perdida ou danificada: **Situação**.
@@ -139,7 +139,7 @@ O QR da etiqueta (Admin › Tags › marcar as gaiolas › **Imprimir etiquetas*
 Os testes gravam no banco de verdade. Antes do piloto, rode `sql/zerar_testes.sql` uma vez: ele apaga o movimento e mantém usuários, cadastros e gaiolas.
 
 ## Celular sem NFC / tag falhou
-Em **Ler gaiola**: digite o número (ex.: `12` = ART-0012) ou leia o QR da etiqueta de reserva.
+Em **Ler gaiola**: digite o número (ex.: `12` = Tag NFC 12) ou leia o QR da etiqueta de reserva.
 
 ## Estrutura
 ```

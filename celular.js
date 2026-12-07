@@ -1,7 +1,7 @@
 /* =====================================================================
    Gaiolas NFC — Tremps · celular (index.html)
    Rotas:  ?ativar=COD  pareamento
-           ?g=ART-0001 / ?ciclo=<id>  gaiola ou lote (ação ou visualização)
+           ?g=TAG-NFC-1 (ou o antigo ART-0001) / ?ciclo=<id>  gaiola ou lote (ação ou visualização)
            ?tela=etiqueta  etiqueta azul (Esmaltação)
            (nada)  pendências do setor
    Regra de ouro: nunca mostrar sucesso sem a resposta do banco.
@@ -505,7 +505,7 @@
       <div data-camera></div>
       <label class="campo"><span>Ou digite o número da gaiola</span>
         <div class="linha" style="flex-wrap:nowrap">
-          <input class="input" data-cod inputmode="numeric" placeholder="Ex.: 12 ou ART-0012" autocomplete="off">
+          <input class="input" data-cod inputmode="numeric" placeholder="Ex.: 12 ou TAG-NFC-12" autocomplete="off">
           <button class="btn btn-primario" data-abrir>Abrir</button>
         </div>
       </label>
@@ -1240,7 +1240,7 @@
       <div class="cab-gaiola">
         <div style="min-width:0">
           ${c ? G.cabecalhoLote(c, { tamanho: 'grande' })
-            : `<div class="lote-cab lote-grande"><div class="lote-peca">Gaiola vazia</div><div><span class="lote-cod">${G.esc(codGaiola || '')}</span></div></div>`}
+            : `<div class="lote-cab lote-grande"><div class="lote-peca">Gaiola vazia</div><div><span class="lote-cod">${G.esc(G.nomeGaiola(codGaiola || ''))}</span></div></div>`}
         </div>
         <div style="text-align:right;flex:none">
           ${G.seloStatus(status)}
@@ -1280,7 +1280,7 @@
     try {
       v = await G.rpc('gaiola_ver', alvo);
     } catch (e) {
-      return telaMensagem({ titulo: alvo.p_gaiola || 'Lote', texto: erro || e.message, botoes: [{ texto: 'Ler outra gaiola', classe: 'btn-primario', acao: abrirLeitor }, { texto: 'Início', acao: () => irPara('') }] });
+      return telaMensagem({ titulo: alvo.p_gaiola ? G.nomeGaiola(alvo.p_gaiola) : 'Lote', texto: erro || e.message, botoes: [{ texto: 'Ler outra gaiola', classe: 'btn-primario', acao: abrirLeitor }, { texto: 'Início', acao: () => irPara('') }] });
     }
     const c = v.ciclo;
     let aviso = '';
@@ -1480,8 +1480,8 @@
         <div class="card pilha">
           <div class="titulo-secao" style="margin:0">O que está errado</div>
           <dl class="dados">${[...recusados].map((k) => `<dt style="color:var(--vermelho)">${G.esc(nomes[k] || k)}</dt><dd>${G.esc(String(c[k] ?? '—'))}</dd>`).join('') || '<dt>—</dt><dd>—</dd>'}</dl>
-          <div class="aviso atencao"><strong>Vá até a gaiola ${G.esc(c.gaiola)} e bipe a tag</strong> para corrigir. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
-          <button class="btn btn-grande btn-primario" data-ler-tag>Bipar a gaiola ${G.esc(c.gaiola)}</button>
+          <div class="aviso atencao"><strong>Vá até a gaiola ${G.esc(G.nomeGaiola(c.gaiola))} e bipe a tag</strong> para corrigir. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
+          <button class="btn btn-grande btn-primario" data-ler-tag>Bipar a gaiola ${G.esc(G.nomeGaiola(c.gaiola))}</button>
         </div>`);
       G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);
       nfcNaTrava(c.gaiola);
@@ -1530,7 +1530,7 @@
           <dl class="dados" style="font-size:1.05rem">
             <dt>Cliente</dt><dd>${G.esc(c.cliente)}</dd><dt>Peça</dt><dd>${G.esc(c.codigo_peca)}</dd><dt>Quantidade</dt><dd>${G.fmtNum(c.quantidade)}</dd>
           </dl>
-          <div class="aviso atencao"><strong>Leia a tag da gaiola ${G.esc(c.gaiola)}</strong> para iniciar ou recusar. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
+          <div class="aviso atencao"><strong>Leia a tag da gaiola ${G.esc(G.nomeGaiola(c.gaiola))}</strong> para iniciar ou recusar. Encoste o celular na tag ou leia o QR da etiqueta de reserva.</div>
           <button class="btn btn-grande btn-esmaltar" data-ler-tag>Ler a tag</button>
         </div>`);
       G.$('[data-ler-tag]', app).addEventListener('click', abrirLeitor);

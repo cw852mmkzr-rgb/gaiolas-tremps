@@ -48,7 +48,7 @@
 
     app.innerHTML = `
       <div class="busca nao-imprimir">
-        <input class="input" data-busca placeholder="Gaiola (ex.: 12 ou ART-0012) ou lote (ART-0012/3, EXT-000001)" autocomplete="off">
+        <input class="input" data-busca placeholder="Gaiola (ex.: 12 ou TAG-NFC-12) ou lote (TAG-NFC-12/3, EXT-000001)" autocomplete="off">
         <button class="btn btn-primario" data-buscar>Buscar</button>
         <button class="btn" data-imprimir>Imprimir / PDF</button>
       </div>
@@ -62,7 +62,7 @@
     const buscar = async () => {
       const t = inBusca.value.trim().toUpperCase().replace(/\s+/g, '');
       if (!t) return;
-      if (/^EXT-?\d+$/.test(t) || /^(ART-?)?\d{1,4}\/\d+$/.test(t)) {
+      if (/^EXT-?\d+$/.test(t) || /^(ART-?|(TAG-?)?NFC-?)?\d{1,6}\/\d+$/.test(t)) {
         let cod = t;
         if (/^EXT-?\d+$/.test(t)) cod = 'EXT-' + t.replace(/\D/g, '').padStart(6, '0');
         else { const [g, n] = t.split('/'); cod = G.codigoGaiola(g) + '/' + Number(n); }
@@ -74,7 +74,7 @@
         return;
       }
       const g = G.codigoGaiola(t);
-      if (!g) return G.toast('Digite uma gaiola (ex.: 12) ou um lote (ex.: ART-0012/3).', 'erro');
+      if (!g) return G.toast('Digite uma gaiola (ex.: 12) ou um lote (ex.: TAG-NFC-12/3).', 'erro');
       ir('g=' + g);
     };
     G.$('[data-buscar]', app).addEventListener('click', buscar);
@@ -163,7 +163,7 @@
       const cel = await nomesCelulares();
       conteudo.innerHTML = `<div class="pilha">
         <div class="card pilha">
-          <div class="cab-lote"><div><div class="cod mono">${G.esc(g.codigo)}</div>${g.descricao ? `<div class="muted">${G.esc(g.descricao)}</div>` : ''}</div><div>${sit}</div></div>
+          <div class="cab-lote"><div><div class="cod">${G.esc(G.nomeGaiola(g.codigo))}</div>${g.descricao ? `<div class="muted">${G.esc(g.descricao)}</div>` : ''}</div><div>${sit}</div></div>
           <div class="numeros">
             <div><span>Usos</span><b>${g.total_ciclos}</b></div>
             <div><span>Tag (UID)</span><b class="mono" style="font-size:.9rem">${G.esc(g.tag_uid || 'sem tag')}</b></div>
@@ -208,7 +208,7 @@
         <div class="card cab-lote">
           <div style="min-width:0">
             ${G.cabecalhoLote(c, { tamanho: 'grande', lote: false })}
-            <div class="lote-cod" style="margin-top:6px;white-space:normal">Lote ${G.esc(c.codigo)}${c.origem === 'externa' ? ' · externa (etiqueta azul)' : c.gaiola ? ` · gaiola <a href="?g=${G.esc(c.gaiola)}" data-g="${G.esc(c.gaiola)}">${G.esc(c.gaiola)}</a>${c.numero ? ` · uso nº ${c.numero}` : ''}` : ''} · folha de ${G.fmtData(c.data_apontamento)}</div>
+            <div class="lote-cod" style="margin-top:6px;white-space:normal">Lote ${G.esc(c.codigo)}${c.origem === 'externa' ? ' · externa (etiqueta azul)' : c.gaiola ? ` · gaiola <a href="?g=${G.esc(c.gaiola)}" data-g="${G.esc(c.gaiola)}">${G.esc(G.nomeGaiola(c.gaiola))}</a>${c.numero ? ` · uso nº ${c.numero}` : ''}` : ''} · folha de ${G.fmtData(c.data_apontamento)}</div>
           </div>
           <div style="text-align:right">${G.seloStatus(c.status)}${c.teve_erro ? ' <span class="selo vermelho sem-ponto">Teve erro</span>' : ''}</div>
         </div>

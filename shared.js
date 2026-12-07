@@ -163,11 +163,11 @@
     const [, m, d] = iso.split('-');
     return `${d}/${m}`;
   };
-  // "ART-0003 · lote 1" (interna) ou "EXT-000001" (externa)
+  // "Tag NFC 3 · lote 1" (interna) ou "EXT-000001" (externa)
   G.loteCurto = (c) => {
     if (!c) return '';
     const n = c.numero || (String(c.codigo || '').split('/')[1] || '');
-    return c.gaiola ? `${c.gaiola}${n ? ` · lote ${n}` : ''}` : String(c.codigo || '');
+    return c.gaiola ? `${G.nomeGaiola(c.gaiola)}${n ? ` · lote ${n}` : ''}` : String(c.codigo || '');
   };
   // tamanho: 'grande' (tela do lote), 'medio' (listas e cartões), 'linha' (tabelas: tudo numa linha)
   G.cabecalhoLote = (c, { tamanho = 'medio', lote = true } = {}) => {
@@ -339,7 +339,7 @@
     if (/jwt expired|invalid jwt|refresh token/i.test(m)) return 'Sessão expirada. Entre de novo.';
     if (/gaiolas_tag_uid_key/.test(m)) return 'Esta tag já está vinculada a outra gaiola.';
     if (/duplicate key/i.test(m)) return 'Esse registro já existe.';
-    if (/gaiolas_codigo_check/.test(m)) return 'Código inválido. Use o formato ART-0001.';
+    if (/gaiolas_codigo_check/.test(m)) return 'Código inválido. Use TAG-NFC-1, TAG-NFC-2… (ou só o número).';
     return m;
   };
   G.rpc = async (nome, args = {}) => {
@@ -848,14 +848,21 @@
   // ------------------------------------------------------------------
   G.urlGaiola = (cod) => `${G.SITE_URL}/?g=${encodeURIComponent(cod)}`;
   G.urlAtivacao = (cod) => `${G.SITE_URL}/?ativar=${encodeURIComponent(cod)}`;
-  // Aceita "ART-0001", "art 1", "1", ou o link completo da tag.
+  // Código da gaiola: TAG-NFC-1, TAG-NFC-2… (desde 07/12/2026; antes ART-0001).
+  // Aceita "TAG-NFC-12", "Tag NFC 12", "NFC12", "12", o link completo da tag e também o formato
+  // antigo "ART-0012": as tags NFC e os QR já gravados têm ?g=ART-… e continuam valendo.
   G.codigoGaiola = (txt) => {
     if (!txt) return null;
     let t = String(txt).trim();
     try { const u = new URL(t); t = u.searchParams.get('g') || ''; } catch (_) {}
-    const m = t.toUpperCase().replace(/\s+/g, '').match(/^(?:ART)?-?0*(\d{1,4})$/);
+    const m = t.toUpperCase().replace(/[\s_]+/g, '').match(/^(?:ART-?|(?:TAG-?)?NFC-?)?0*(\d{1,6})$/);
     if (!m || Number(m[1]) === 0) return null;
-    return 'ART-' + m[1].padStart(4, '0');
+    return 'TAG-NFC-' + Number(m[1]);
+  };
+  // Nome para mostrar: TAG-NFC-12 -> "Tag NFC 12" (o código de verdade continua no link e no banco)
+  G.nomeGaiola = (cod) => {
+    const m = /^TAG-NFC-(\d+)$/.exec(String(cod || ''));
+    return m ? `Tag NFC ${m[1]}` : String(cod || '');
   };
 
   // ------------------------------------------------------------------
@@ -1042,7 +1049,7 @@
     const itens = [];
     for (const c of codigos) {
       const svg = await G.qrSVG(G.urlGaiola(c), 'Q');
-      itens.push(`<div class="etiqueta">${svg}<div><div class="cod">${G.esc(c)}</div><div class="sub">Tremps · Gaiola<br>Etiqueta QR<br>Ler pelo app</div></div></div>`);
+      itens.push(`<div class="etiqueta">${svg}<div><div class="cod">${G.esc(G.nomeGaiola(c))}</div><div class="sub">Tremps · Gaiola<br>Etiqueta QR<br>Ler pelo app</div></div></div>`);
     }
     area.innerHTML = `<div class="etiquetas">${itens.join('')}</div>`;
     document.body.classList.add('imprimindo');

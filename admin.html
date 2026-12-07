@@ -477,6 +477,7 @@
         G.q(G.sb.from('gaiola_gaiolas_excluidas').select('codigo')),
       ]);
       const fora = new Set(exc.map((x) => x.codigo));   // excluídas com histórico: somem da lista
+      D.todasGaiolas = gs;   // inclui as excluídas: o próximo número não reaproveita código
       D.gaiolas = gs.filter((g) => !fora.has(g.codigo));
       const ids = D.gaiolas.map((g) => g.ciclo_atual).filter(Boolean);
       D.ciclos = {};
@@ -515,7 +516,7 @@
       const filtrados = () => {
         const t = busca.value.trim().toUpperCase(), f = filtro.value;
         return D.gaiolas.filter((g) => {
-          if (t && !g.codigo.includes(t) && !(g.descricao || '').toUpperCase().includes(t)) return false;
+          if (t && !g.codigo.includes(t) && !G.nomeGaiola(g.codigo).toUpperCase().includes(t) && !(g.descricao || '').toUpperCase().includes(t)) return false;
           if (f === 'sem_tag') return !g.tag_uid;
           if (f) return situacaoTag(g).k === f;
           return true;
@@ -534,7 +535,7 @@
           const s = situacaoTag(g), c = g.ciclo_atual ? D.ciclos[g.ciclo_atual] : null;
           return `<tr class="${g.ativo ? '' : 'inativo'}">
             <td><input type="checkbox" data-sel="${g.codigo}" ${sel.has(g.codigo) ? 'checked' : ''} aria-label="Selecionar ${g.codigo}"></td>
-            <td><strong class="mono">${G.esc(g.codigo)}</strong>${g.descricao ? `<span class="sub">${G.esc(g.descricao)}</span>` : ''}</td>
+            <td><strong>${G.esc(G.nomeGaiola(g.codigo))}</strong>${g.descricao ? `<span class="sub">${G.esc(g.descricao)}</span>` : ''}</td>
             <td><span class="selo ${s.cls}">${s.nome}</span>${g.situacao_motivo ? `<span class="sub">${G.esc(g.situacao_motivo)}</span>` : ''}</td>
             <td>${c ? `<strong>${G.esc(c.codigo_peca)}</strong> ${G.seloStatus(c.status)}<span class="sub">${G.esc(c.cliente)}${G.diaCurto(c) ? ' · ' + G.esc(G.diaCurto(c)) : ''} · <span class="lote-cod">${G.esc(G.loteCurto(c))}</span></span>` : '<span class="muted">—</span>'}</td>
             <td>${g.tag_uid ? `<span class="mono pequeno">${G.esc(g.tag_uid)}</span>` : '<span class="selo esmaltacao sem-ponto" title="Sem tag NFC: use o QR code">Sem tag · usa QR</span>'}</td>
@@ -590,7 +591,7 @@
     async function mostrarQR(codigo) {
       const corpo = G.el(`<div class="pilha" style="text-align:center">
         <div data-qr style="width:min(320px,100%);margin:0 auto;background:#fff;padding:8px;border-radius:12px"><span class="carregando"></span></div>
-        <div class="mono" style="font-size:1.6rem;font-weight:800">${G.esc(codigo)}</div>
+        <div style="font-size:1.6rem;font-weight:800">${G.esc(G.nomeGaiola(codigo))}</div>
         <p class="muted pequeno">No celular: <strong>Ler gaiola › Ler QR</strong>, de dentro do app.<br>Ou pela câmera do próprio celular: abre o app já na etapa.</p>
       </div>`);
       G.modal({
@@ -609,18 +610,18 @@
       const c = g.ciclo_atual ? D.ciclos[g.ciclo_atual] : null;
       if (g.ciclo_atual) {
         G.modal({
-          titulo: 'Excluir ' + g.codigo,
-          corpo: `<div class="aviso atencao">A gaiola <strong>${G.esc(g.codigo)}</strong> está com o lote <strong class="mono">${G.esc(c ? c.codigo : '?')}</strong> em andamento${c ? ` (${G.esc(G.statusInfo(c.status).nome)})` : ''}.
+          titulo: 'Excluir ' + G.nomeGaiola(g.codigo),
+          corpo: `<div class="aviso atencao">A gaiola <strong>${G.esc(G.nomeGaiola(g.codigo))}</strong> está com o lote <strong class="mono">${G.esc(c ? c.codigo : '?')}</strong> em andamento${c ? ` (${G.esc(G.statusInfo(c.status).nome)})` : ''}.
             Para excluir, o lote precisa terminar na Expedição ou ser cancelado em <strong>Admin › Lotes</strong>.</div>`,
           botoes: [{ texto: 'Entendi', classe: 'btn-primario' }],
         });
         return;
       }
       G.modal({
-        titulo: 'Excluir ' + g.codigo,
+        titulo: 'Excluir ' + G.nomeGaiola(g.codigo),
         corpo: `<div class="pilha">
-          <div class="aviso atencao">A gaiola <strong>${G.esc(g.codigo)}</strong> sai da lista e <strong>não pode mais ser usada</strong>${g.tag_uid ? ' (a tag NFC dela também deixa de valer)' : ''}.
-            Se ela já teve lotes, eles continuam no histórico. O código ${G.esc(g.codigo)} não é reaproveitado.</div>
+          <div class="aviso atencao">A gaiola <strong>${G.esc(G.nomeGaiola(g.codigo))}</strong> sai da lista e <strong>não pode mais ser usada</strong>${g.tag_uid ? ' (a tag NFC dela também deixa de valer)' : ''}.
+            Se ela já teve lotes, eles continuam no histórico. O código ${G.esc(G.nomeGaiola(g.codigo))} não é reaproveitado.</div>
           <label class="campo"><span>Motivo (opcional)</span><input class="input" data-motivo maxlength="120" placeholder="Ex.: cadastrada por engano, gaiola quebrada"></label>
         </div>`,
         botoes: [
@@ -628,14 +629,14 @@
           { texto: 'Excluir', classe: 'btn-perigo', acao: async (m) => {
             const r = await G.rpc('gaiola_excluir_gaiola', { p_codigo: g.codigo, p_motivo: G.$('[data-motivo]', m.el).value.trim() || null });
             await recarregar();
-            G.toast(r && r.apagada ? `${g.codigo} foi apagada.` : `${g.codigo} foi excluída (os lotes dela continuam no histórico).`, 'ok', 5000);
+            G.toast(r && r.apagada ? `${G.nomeGaiola(g.codigo)} foi apagada.` : `${G.nomeGaiola(g.codigo)} foi excluída (os lotes dela continuam no histórico).`, 'ok', 5000);
           } },
         ],
       });
     }
 
     function formCadastrarGaiolas(recarregar) {
-      const ultimo = D.gaiolas.reduce((mx, g) => Math.max(mx, Number(g.codigo.slice(4)) || 0), 0);
+      const ultimo = (D.todasGaiolas || D.gaiolas).reduce((mx, g) => Math.max(mx, Number(String(g.codigo).replace(/[^0-9]/g, '')) || 0), 0);
       const corpo = G.el(`<div class="pilha">
         <div class="checks">
           <label class="check"><input type="radio" name="modo" value="lote" checked> Várias em sequência</label>
@@ -646,13 +647,13 @@
           <p class="muted pequeno" data-previa></p>
         </div>
         <div data-uma class="oculto">
-          <label class="campo"><span>Código</span><input class="input mono" data-cod placeholder="ART-0001"></label>
+          <label class="campo"><span>Número da tag</span><input class="input mono" data-cod inputmode="numeric" placeholder="Ex.: 7 (vira Tag NFC 7)"></label>
         </div>
         <label class="campo"><span>Descrição (opcional)</span><input class="input" data-desc maxlength="120" placeholder="Ex.: gaiola grande, linha 2"></label>
         <div data-prog class="oculto"><div class="progresso-barra"><i></i></div><p class="muted pequeno" style="margin-top:6px" data-prog-txt></p></div>
       </div>`);
       const qtd = G.$('[data-qtd]', corpo), previa = G.$('[data-previa]', corpo);
-      const cod = (n) => 'ART-' + String(n).padStart(4, '0');
+      const cod = (n) => 'Tag NFC ' + n;
       const atualizar = () => {
         const n = Math.max(1, Math.min(200, Number(qtd.value) || 1));
         previa.textContent = n === 1 ? `Vai criar ${cod(ultimo + 1)}.` : `Vai criar de ${cod(ultimo + 1)} até ${cod(ultimo + n)}.`;
@@ -675,10 +676,10 @@
               const desc = G.$('[data-desc]', corpo).value.trim() || null;
               if (G.$('input[name=modo]:checked', corpo).value === 'uma') {
                 const c = G.codigoGaiola(G.$('[data-cod]', corpo).value);
-                if (!c) throw new Error('Código inválido. Use o formato ART-0001.');
+                if (!c) throw new Error('Digite o número da tag (ex.: 7) ou TAG-NFC-7.');
                 await G.rpc('gaiola_cadastrar', { p_codigo: c, p_descricao: desc });
                 await recarregar();
-                G.toast(`${c} cadastrada.`, 'ok');
+                G.toast(`${G.nomeGaiola(c)} cadastrada.`, 'ok');
                 return;
               }
               const n = Math.max(1, Math.min(200, Number(qtd.value) || 1));
@@ -689,12 +690,12 @@
                 for (let i = 0; i < n; i++) {
                   criadas.push(await G.rpc('gaiola_cadastrar', { p_codigo: null, p_descricao: desc }));
                   barra.style.width = ((i + 1) / n) * 100 + '%';
-                  txt.textContent = `${i + 1} de ${n} — ${criadas[criadas.length - 1]}`;
+                  txt.textContent = `${i + 1} de ${n} — ${G.nomeGaiola(criadas[criadas.length - 1])}`;
                 }
               } finally {
                 await recarregar();
               }
-              G.toast(`${criadas.length} gaiola(s) cadastrada(s): ${criadas[0]}${criadas.length > 1 ? ' a ' + criadas[criadas.length - 1] : ''}.`, 'ok', 5000);
+              G.toast(`${criadas.length} gaiola(s) cadastrada(s): ${G.nomeGaiola(criadas[0])}${criadas.length > 1 ? ' a ' + G.nomeGaiola(criadas[criadas.length - 1]) : ''}.`, 'ok', 5000);
             },
           },
         ],
@@ -715,7 +716,7 @@
       }
       let nfc = null, ocupado = false, feito = false;
       const corpo = G.el(`<div class="pilha" style="text-align:center">
-        <div class="gravar-alvo mono">${G.esc(codigo)}</div>
+        <div class="gravar-alvo">${G.esc(G.nomeGaiola(codigo))}</div>
         ${g.tag_uid ? `<div class="aviso atencao" style="text-align:left">Esta gaiola já tem a tag <span class="mono">${G.esc(g.tag_uid)}</span>. Gravar agora troca pela tag nova (a antiga deixa de valer).</div>` : ''}
         <div class="leitor-nfc"><div class="onda">NFC</div><strong data-st>Encoste a tag NOVA atrás do celular e segure parada</strong><span class="muted pequeno" data-sub>Grava o link ${G.esc(G.urlGaiola(codigo))}</span></div>
       </div>`);
@@ -754,7 +755,7 @@
             const rod = G.$('.modal-rodape', m.el);
             G.$$('button', rod).forEach((b) => { if (b.textContent === 'Pular esta') b.remove(); });
             if (p) {
-              const b = G.el(`<button class="btn btn-primario">Próxima: ${G.esc(p.codigo)}</button>`);
+              const b = G.el(`<button class="btn btn-primario">Próxima: ${G.esc(G.nomeGaiola(p.codigo))}</button>`);
               b.addEventListener('click', () => { m.fechar(); gravarTag(p.codigo, recarregar, true); });
               rod.appendChild(b);
               b.focus();
@@ -784,7 +785,7 @@
         <p class="muted pequeno">Perdida ou danificada: a tag para de ser aceita. Fica registrado no histórico.</p>
       </div>`);
       G.modal({
-        titulo: 'Situação da ' + g.codigo,
+        titulo: 'Situação da ' + G.nomeGaiola(g.codigo),
         corpo,
         botoes: [
           { texto: 'Cancelar' },
