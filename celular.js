@@ -1780,9 +1780,10 @@
   }
 
   // ---------------- EXPEDIÇÃO: receber e registrar ----------------
-  // Expedição (computador, sem leitura de nada): só CONFIRMA que chegou certo, ou
-  // registra o que deu errado (quantidade diferente e/ou etiqueta errada). Pedido de 04/12/2026.
-  // Banco: gaiola_expedicao_confirmar (sql/expedicao_confirmar.sql).
+  // Expedição (computador, sem leitura de nada). Pedido de 07/12/2026: "Quantidade prevista" e,
+  // ao lado, "Quantidade real" para digitar. Não precisa dizer se faltou ou sobrou: menos que o
+  // previsto vira falta (Retrabalho justifica), mais vira "a mais" (só registro). Etiqueta errada e
+  // observação continuam opcionais. Banco: gaiola_expedicao_confirmar (sql/retrabalho.sql).
   async function telaExpedicao(c) {
     try { await carregarCadastros(); } catch (_) {}   // listas de cliente/peça (só para corrigir etiqueta)
     montarAcao(c, c.gaiola || c.codigo, c.status, `
@@ -1790,45 +1791,34 @@
         <dl class="dados exp-dados">
           <dt>Cliente</dt><dd>${G.esc(c.cliente)}</dd>
           <dt>Peça</dt><dd>${G.esc(c.codigo_peca)}</dd>
-          <dt>Quantidade</dt><dd class="exp-qtd">${G.fmtNum(c.quantidade)} pç</dd>
           <dt>Esmaltação</dt><dd>${G.esc(c.esmaltacao_por || '—')}${c.esmaltacao_em ? ' · ' + G.fmtDataHora(c.esmaltacao_em) : ''}</dd>
         </dl>
-        <button class="btn btn-grande btn-confirma" data-certo>✓ Está tudo certo</button>
-        <button class="btn btn-grande btn-contorno-vermelho" data-errado>Teve algo errado</button>
+        <div class="exp-qtds">
+          <div class="exp-prevista"><span>Quantidade prevista</span><b>${G.fmtNum(c.quantidade)}</b></div>
+          <label class="exp-real"><span>Quantidade real</span>
+            <input class="input input-grande num" data-f="real" inputmode="numeric" pattern="[0-9]*" placeholder="Digite" autocomplete="off"></label>
+        </div>
+        <div class="resultado oculto" data-resultado></div>
 
-        <div data-errado-box class="oculto pilha">
-          <div class="titulo-secao">A quantidade de peças</div>
-          <div class="qtd-modos">
-            <button class="btn btn-grande" type="button" data-qtdmodo="falta">Faltou peça</button>
-            <button class="btn btn-grande" type="button" data-qtdmodo="mais">Veio peça a mais</button>
-            <button class="btn btn-grande ativo" type="button" data-qtdmodo="certa">Quantidade certa</button>
-          </div>
-          <div data-dif-box class="oculto pilha">
-            <div class="titulo-secao" data-dif-rotulo>Quantas faltaram?</div>
-            <div class="stepper"><button class="btn" type="button" data-passo="-1">−</button><input class="input input-grande num" data-f="dif" inputmode="numeric" pattern="[0-9]*" placeholder="0"><button class="btn" type="button" data-passo="1">+</button></div>
-            <div class="resultado" data-resultado></div>
-          </div>
-
-          <div class="titulo-secao">A etiqueta confere (cliente e código)?</div>
-          <div class="sim-nao"><button class="btn btn-grande ativo" type="button" data-confere="1">Sim</button><button class="btn btn-grande" type="button" data-confere="0">Não</button></div>
-          <div data-corrige class="oculto">
-            <div class="aviso atencao" style="margin-bottom:8px">Corrija abaixo. Fica registrado como erro de etiqueta.</div>
+        <details class="exp-mais" data-etiqueta-box>
+          <summary>A etiqueta estava errada? (cliente ou código)</summary>
+          <div class="pilha" style="margin-top:10px">
+            <div class="aviso atencao">Corrija abaixo. Fica registrado como erro de etiqueta.</div>
             ${campo({ k: 'cliente', rotulo: 'Cliente certo', valor: c.cliente, lista: 'dl-cli' })}
             ${campo({ k: 'codigo_peca', rotulo: 'Cód. / Peça certo', valor: c.codigo_peca, lista: 'dl-pec', max: 60 })}
           </div>
-
-          <label class="campo"><span>O que aconteceu? (opcional)</span><input class="input" data-f="obs" maxlength="300" placeholder="Ex.: faltou uma camada da gaiola"></label>
-          <button class="btn btn-primario btn-grande" data-enviar>Registrar</button>
-        </div>
+        </details>
+        <label class="campo"><span>Observação (opcional)</span><input class="input" data-f="obs" maxlength="300" placeholder="Ex.: faltou uma camada da gaiola"></label>
+        <button class="btn btn-grande btn-confirma" data-enviar>Registrar</button>
       </div>`);
     const f = G.$('[data-form]', app);
-    const inD = G.$('[data-f="dif"]', f);
-    let confere = true;
-    let modoQtd = 'certa';   // 'falta' | 'mais' | 'certa'
+    const inR = G.$('[data-f="real"]', f);
+    const res = G.$('[data-resultado]', f), be = G.$('[data-enviar]', f);
+    setTimeout(() => inR.focus(), 100);
 
     const sucesso = (r) => {
       const det = [['Chegou', G.fmtNum(r.recebido) + ' pç'], ['Previsto', G.fmtNum(c.quantidade) + ' pç']];
-      if (c.origem === 'interna' && c.gaiola) det.push(['Gaiola livre', `${c.gaiola} já pode ser usada`]);
+      if (c.origem === 'interna' && c.gaiola) det.push(['Gaiola livre', `${G.nomeGaiola(c.gaiola)} já pode ser usada`]);
       if (r.status === 'pendente_justificativa') {
         return { tipo: 'atencao', titulo: `Falta de ${G.fmtNum(r.falta)} peças`, texto: 'Vai para o Retrabalho justificar.', lote: c, detalhes: det };
       }
@@ -1838,69 +1828,42 @@
       return { titulo: 'Confirmado — lote encerrado', texto: 'Chegou tudo o que foi apontado.', lote: c, detalhes: det };
     };
 
-    // Tudo certo: chegou exatamente o previsto e a etiqueta confere.
-    const bc = G.$('[data-certo]', f);
-    bc.addEventListener('click', async () => {
-      if (!(await G.confirmar(`Confirmar que chegaram ${G.fmtNum(c.quantidade)} peças de ${c.cliente} · ${c.codigo_peca}, com a etiqueta certa? O lote será encerrado.`, { ok: 'Confirmar' }))) return;
-      executar(bc, () => G.rpc('gaiola_expedicao_confirmar', { p_token: G.token(), p_ciclo: c.id, p_recebido: c.quantidade }), sucesso);
-    });
-
-    // Teve algo errado: abre o quadro
-    G.$('[data-errado]', f).addEventListener('click', (ev) => {
-      ev.currentTarget.classList.add('oculto');
-      bc.classList.add('oculto');
-      G.$('[data-errado-box]', f).classList.remove('oculto');
-    });
-    G.$$('[data-qtdmodo]', f).forEach((b) => b.addEventListener('click', () => {
-      modoQtd = b.dataset.qtdmodo;
-      G.$$('[data-qtdmodo]', f).forEach((x) => x.classList.toggle('ativo', x === b));
-      G.$('[data-dif-box]', f).classList.toggle('oculto', modoQtd === 'certa');
-      G.$('[data-dif-rotulo]', f).textContent = modoQtd === 'falta' ? 'Quantas peças faltaram?' : 'Quantas peças vieram a mais?';
-      if (modoQtd !== 'certa') { inD.focus(); inD.select(); }
-      calcular();
-    }));
-    // Recebido que vai para o banco: previsto − falta, ou previsto + a mais
-    const recebidoDe = () => {
-      if (modoQtd === 'certa') return c.quantidade;
-      const d = inteiro(inD.value);
-      if (!(d > 0)) return NaN;
-      return modoQtd === 'falta' ? c.quantidade - d : c.quantidade + d;
-    };
+    // Resultado ao vivo: falta / a mais / confere (o botão também diz o que vai acontecer)
     function calcular() {
-      const res = G.$('[data-resultado]', f);
-      if (modoQtd === 'certa') return;
-      const d = inteiro(inD.value);
-      if (!(d > 0)) { res.className = 'resultado falta'; res.textContent = modoQtd === 'falta' ? 'Digite quantas peças faltaram.' : 'Digite quantas peças vieram a mais.'; return; }
-      if (modoQtd === 'falta' && d > c.quantidade) { res.className = 'resultado falta'; res.textContent = `Não pode faltar mais que o previsto (${G.fmtNum(c.quantidade)}).`; return; }
-      if (modoQtd === 'falta') { res.className = 'resultado falta'; res.innerHTML = `Chegaram ${G.fmtNum(c.quantidade - d)} de ${G.fmtNum(c.quantidade)} · FALTA ${G.fmtNum(d)}<small>Vai para o Retrabalho justificar</small>`; }
-      else { res.className = 'resultado mais'; res.innerHTML = `Chegaram ${G.fmtNum(c.quantidade + d)} · ${G.fmtNum(d)} a mais<small>Só fica registrado, o lote encerra</small>`; }
+      const n = inteiro(inR.value);
+      res.classList.toggle('oculto', !inR.value.trim());
+      if (!inR.value.trim()) { be.textContent = 'Registrar'; return; }
+      if (!(n >= 0)) { res.className = 'resultado falta'; res.textContent = 'Digite só números.'; be.textContent = 'Registrar'; return; }
+      const dif = n - c.quantidade;
+      if (dif < 0) {
+        res.className = 'resultado falta';
+        res.innerHTML = `Faltam ${G.fmtNum(-dif)} peças<small>Vai para o Retrabalho justificar</small>`;
+        be.textContent = `Registrar ${G.fmtNum(n)} — faltam ${G.fmtNum(-dif)}`;
+      } else if (dif > 0) {
+        res.className = 'resultado mais';
+        res.innerHTML = `${G.fmtNum(dif)} peças a mais<small>Só fica registrado, o lote encerra</small>`;
+        be.textContent = `Registrar ${G.fmtNum(n)} — ${G.fmtNum(dif)} a mais`;
+      } else {
+        res.className = 'resultado ok';
+        res.innerHTML = 'Confere com o previsto ✓<small>O lote encerra</small>';
+        be.textContent = `Registrar ${G.fmtNum(n)} — tudo certo`;
+      }
     }
-    inD.addEventListener('input', calcular);
-    f.addEventListener('click', (e) => {
-      const p = e.target.closest('[data-passo]');
-      if (!p) return;
-      inD.value = Math.max(0, (inteiro(inD.value) || 0) + Number(p.dataset.passo));
-      calcular();
-    });
-    G.$$('[data-confere]', f).forEach((b) => b.addEventListener('click', () => {
-      confere = b.dataset.confere === '1';
-      G.$$('[data-confere]', f).forEach((x) => x.classList.toggle('ativo', x === b));
-      G.$('[data-corrige]', f).classList.toggle('oculto', confere);
-    }));
-    ligarClientePeca(G.$('[data-corrige]', f));
+    inR.addEventListener('input', calcular);
+    inR.addEventListener('keydown', (e) => { if (e.key === 'Enter') be.click(); });
+    ligarClientePeca(G.$('[data-etiqueta-box]', f));
 
-    const be = G.$('[data-enviar]', f);
     be.addEventListener('click', () => executar(be, () => {
-      const n = recebidoDe();
-      if (Number.isNaN(n)) throw new Error(modoQtd === 'falta' ? 'Digite quantas peças faltaram.' : 'Digite quantas peças vieram a mais.');
-      if (n < 0) throw new Error(`Não pode faltar mais que o previsto (${G.fmtNum(c.quantidade)}).`);
-      const cliente = confere ? '' : exigir(val(f, 'cliente'), 'Cliente certo');
-      const peca = confere ? '' : exigir(val(f, 'codigo_peca'), 'Cód. / Peça certo').toUpperCase();
-      const mudouEtiqueta = !confere && (cliente !== c.cliente || peca !== String(c.codigo_peca).toUpperCase());
-      if (n === c.quantidade && !mudouEtiqueta) throw new Error('Nada diferente do previsto. Se está tudo certo, volte e toque em "Está tudo certo".');
+      if (!inR.value.trim()) throw new Error('Digite a quantidade real que chegou.');
+      const n = inteiro(inR.value);
+      if (!(n >= 0)) throw new Error('Quantidade real: digite só números.');
+      const corrigir = G.$('[data-etiqueta-box]', f).open;
+      const cliente = corrigir ? exigir(val(f, 'cliente'), 'Cliente certo') : '';
+      const peca = corrigir ? exigir(val(f, 'codigo_peca'), 'Cód. / Peça certo').toUpperCase() : '';
+      const mudouEtiqueta = corrigir && (cliente !== c.cliente || peca !== String(c.codigo_peca).toUpperCase());
       return G.rpc('gaiola_expedicao_confirmar', {
         p_token: G.token(), p_ciclo: c.id, p_recebido: n,
-        p_cliente: confere ? null : cliente, p_codigo_peca: confere ? null : peca, p_obs: val(f, 'obs') || null,
+        p_cliente: mudouEtiqueta ? cliente : null, p_codigo_peca: mudouEtiqueta ? peca : null, p_obs: val(f, 'obs') || null,
       });
     }, sucesso));
   }

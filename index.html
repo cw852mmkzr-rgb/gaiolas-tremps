@@ -169,6 +169,15 @@
     .btn-confirma:hover { filter: brightness(.95); }
     .exp-dados { font-size: 1.1rem; }
     .exp-dados .exp-qtd { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    /* Expedição: prevista × real lado a lado (07/12/2026) */
+    .exp-qtds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .exp-qtds > * { display: grid; align-content: start; gap: 6px; padding: 12px; border-radius: var(--raio-sm); border: 1px solid var(--line); }
+    .exp-qtds span { font-size: .85rem; font-weight: 700; color: var(--ink-2); }
+    .exp-prevista { background: #f8f7f3; }
+    .exp-prevista b { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; padding: 6px 0; }
+    .exp-real { border-color: var(--marca-forte); background: var(--card); }
+    .exp-real .input { font-size: 1.6rem; font-weight: 800; text-align: center; min-width: 0; }
+    .exp-mais summary { cursor: pointer; font-weight: 600; color: var(--ink-2); padding: 4px 0; }
     .stepper { display: flex; gap: 6px; }
     .stepper .btn { width: 56px; flex: none; font-size: 1.5rem; padding: 0; }
     .stepper .input { text-align: center; }
