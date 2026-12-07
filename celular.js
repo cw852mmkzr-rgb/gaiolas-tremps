@@ -1214,7 +1214,7 @@
       ['Quantidade', G.fmtNum(c.quantidade) + (c.quantidade !== c.quantidade_original ? ` (era ${G.fmtNum(c.quantidade_original)})` : '')],
     ];
     if (c.origem === 'interna') {
-      linhas.push(['Destino', c.destino === 'jatear' ? 'Jatear' : 'Esmaltar']);
+      linhas.push(['Destino', c.destino === 'jatear' ? 'Jatear' : 'Liberar']);
       linhas.push(['Quem fez', c.quem_fez]);
       linhas.push(['Pré-inspeção', c.pre_inspecao_por]);
       linhas.push(['Apontado por', `${c.producao_por || '—'} · ${G.fmtDataHora(c.producao_em)}`]);
@@ -1385,6 +1385,8 @@
   const alertaChegada = () => { G.vibrar([250, 100, 250, 100, 250]); G.bipe('erro'); };
 
   // ---------------- PRODUÇÃO: abrir gaiola ----------------
+  // Botão do destino "esmaltar" aparece como LIBERAR (pedido 07/12/2026); no banco continua 'esmaltar'.
+  const ROTULO_DESTINO = { esmaltar: 'LIBERAR', jatear: 'JATEAR' };
   async function formAbrir(gaiola, eu) {
     C.tela = 'acao';
     try { await carregarCadastros(); } catch (e) { return telaMensagem({ titulo: 'Sem conexão', texto: e.message, botoes: [{ texto: 'Tentar de novo', classe: 'btn-primario', acao: rota }] }); }
@@ -1399,7 +1401,7 @@
         <p class="muted pequeno">Apontado por <strong>${G.esc(eu.nome)}</strong> · agora</p>
         <div class="titulo-secao" style="margin-top:6px">Destino — escolha um</div>
         <div class="destinos" data-destinos>
-          <button type="button" class="btn btn-grande btn-esmaltar" data-destino="esmaltar">ESMALTAR</button>
+          <button type="button" class="btn btn-grande btn-esmaltar" data-destino="esmaltar">LIBERAR</button>
           <button type="button" class="btn btn-grande btn-jatear" data-destino="jatear">JATEAR</button>
         </div>
         <button type="button" class="btn btn-grande btn-primario btn-confirmar" data-confirmar>Confirmar apontamento</button>
@@ -1416,14 +1418,14 @@
         const sim = x === b;
         x.classList.toggle('escolhido', sim);
         x.setAttribute('aria-pressed', sim ? 'true' : 'false');
-        x.textContent = (sim ? '✓ ' : '') + x.dataset.destino.toUpperCase();
+        x.textContent = (sim ? '✓ ' : '') + ROTULO_DESTINO[x.dataset.destino];
       });
-      bConfirmar.textContent = `Confirmar apontamento → ${destino.toUpperCase()}`;
+      bConfirmar.textContent = `Confirmar apontamento → ${ROTULO_DESTINO[destino]}`;
       mostrarErro('');
       G.vibrar(30);
     }));
     bConfirmar.addEventListener('click', () => {
-      if (!destino) { mostrarErro('Escolha o destino: ESMALTAR ou JATEAR.'); G.vibrar([60, 60, 60]); return; }
+      if (!destino) { mostrarErro('Escolha o destino: LIBERAR ou JATEAR.'); G.vibrar([60, 60, 60]); return; }
       const b = bConfirmar;
       executar(b, async () => {
         const d = {
@@ -1443,7 +1445,7 @@
         try { lote = (await G.q(G.sb.from('gaiola_ciclos').select('codigo').eq('id', id).single())).codigo; } catch (_) {}
         return { ...d, lote };
       }, (d) => ({
-        titulo: destino === 'jatear' ? 'Gaiola apontada → JATEAR' : 'Gaiola apontada → ESMALTAR',
+        titulo: destino === 'jatear' ? 'Gaiola apontada → JATEAR' : 'Gaiola apontada → LIBERAR',
         texto: destino === 'jatear' ? 'Fica bloqueada para a Esmaltação até a Produção ler a tag de novo e liberar.' : 'Já aparece para a Esmaltação.',
         detalhes: [['Quantidade', G.fmtNum(d.qtd)]],
         lote: { codigo_peca: d.peca, cliente: d.cliente, gaiola, codigo: d.lote, data_apontamento: G.hojeSP(), origem: 'interna' },
