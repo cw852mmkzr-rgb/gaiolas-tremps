@@ -45,6 +45,30 @@
     .assinaturas div { border-top: 1px solid #000; padding-top: 4px; text-align: center; font-size: .8rem; }
     .folha-rodape { margin-top: 18px; font-size: .7rem; color: #444; display: flex; justify-content: space-between; gap: 12px; }
     .vazio-folha { padding: 30px; text-align: center; color: #555; border: 1px solid #000; border-top: 0; }
+    /* ---------- Modelo PROD003 "Controle de saída peças brutas" (07/12/2026) ---------- */
+    .folha.saida { max-width: 820px; margin: 0 auto; padding: 28px 34px; font-family: Arial, Helvetica, sans-serif; }
+    .saida-cab { display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
+    .saida-cab h2 { font-size: 1.35rem; font-weight: 800; letter-spacing: 0; margin: 0; }
+    .saida-data { font-size: 1.35rem; font-weight: 800; }
+    .saida-data span { display: inline-block; min-width: 150px; border-bottom: 1.5px solid #000; text-align: center; font-weight: 700; }
+    .saida-sit { margin: 6px 0 10px; font-size: .78rem; }
+    .saida-quem { color: #444; margin-left: 6px; }
+    table.saida-tab { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .saida-tab th { text-align: center; font-weight: 800; font-size: 1rem; padding: 4px 6px 2px; border: 0; }
+    .saida-tab th.cod { text-align: left; }
+    .saida-tab td { border: 1.5px solid #000; padding: 2px 6px; height: 1.55em; line-height: 1.2; }
+    .saida-tab td.cod { width: 140px; font-weight: 800; white-space: nowrap; }
+    .saida-tab td.qtds { font-variant-numeric: tabular-nums; }
+    .saida-tab td.tot { width: 120px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .saida-tab tr.tem td { background: #f2fbf5; }
+    .saida-tab tr.extra td.cod { font-style: italic; }
+    .saida-geral { text-align: right; font-weight: 800; margin-top: 12px; font-size: 1rem; }
+    .saida-geral span { display: inline-block; min-width: 130px; border-bottom: 1.5px solid #000; text-align: right; padding-right: 4px; }
+    .saida-rodape { margin-top: 14px; font-size: .78rem; color: #222; }
+    .saida-ext { margin-top: 8px; font-size: .78rem; color: #444; }
+    .saida-impresso { margin-top: 4px; font-size: .68rem; color: #777; text-align: right; }
+    .saida-detalhe { max-width: 820px; margin: 14px auto 0; }
+    .saida-detalhe summary { cursor: pointer; font-weight: 700; }
     .alteracoes { margin-top: 16px; }
     .alteracoes h2 { margin-bottom: 8px; }
     @media (max-width: 760px) {
@@ -55,8 +79,23 @@
       .folha-totais { grid-template-columns: 1fr; }
       .folha-tab.principal { min-width: 720px; }
     }
+    @media (max-width: 760px) {
+      .folha.saida { padding: 14px 10px; }
+      .saida-cab h2, .saida-data { font-size: 1.05rem; }
+      .saida-data span { min-width: 100px; }
+      .saida-tab td.cod { width: 105px; }
+      .saida-tab td.tot { width: 80px; }
+    }
     @media print {
-      @page { size: A4 landscape; margin: 8mm; }
+      @page { size: A4 portrait; margin: 8mm 12mm; }
+      .folha.saida { max-width: none; padding: 0; }
+      .saida-tab { font-size: 9pt; }
+      .saida-tab td { height: 4.9mm; padding: 0 5px; }
+      .saida-cab h2, .saida-data { font-size: 14pt; }
+      .saida-geral { margin-top: 6px; }
+      .saida-rodape { margin-top: 6px; font-size: 7.5pt; }
+      .saida-ext, .saida-impresso { margin-top: 2px; font-size: 7pt; }
+      .saida-tab tr.tem td { background: none; }
       body { background: #fff; }
       .topo, .nao-imprimir, .toasts { display: none !important; }
       .pagina { padding: 0; max-width: none; }
@@ -64,7 +103,8 @@
       .folha-tab { font-size: 8.5pt; }
       .folha-tab tr { break-inside: avoid; }
       .folha-totais, .assinaturas { break-inside: avoid; }
-      .alteracoes { break-before: page; }
+      .alteracoes:empty { display: none; }
+      .alteracoes:not(:empty) { break-before: page; }
       .alteracoes .tabela-wrap { border: 0; }
     }
   </style>
@@ -77,27 +117,21 @@
   <script src="shared.js"></script>
   <script>
   /* ===================================================================
-     LAYOUT DA FOLHA OFICIAL — ajuste aqui quando chegar a foto do modelo
+     LAYOUT DA FOLHA OFICIAL = modelo de papel PROD003 "Controle de saída peças brutas"
+     (foto enviada em 07/12/2026). Linhas fixas na ordem do papel; cada gaiola apontada
+     entra na linha do código dela ("1.600 + 1.600") e o TOTAL soma.
+     Para incluir/tirar um código, é só mexer na lista abaixo.
      =================================================================== */
   const FOLHA = {
-    empresa: 'TREMPS<br>Artefatos de Arame',
-    titulo: 'Controle diário de produção — gaiolas',
-    codigoDoc: 'FOR-PCP-000',          // código do documento (ajustar)
-    revisao: '00',                     // revisão (ajustar)
-    dataRevisao: '—',                  // data da revisão (ajustar)
-    campos: (f) => [                   // linha de campos abaixo do cabeçalho
-      ['Data', f.dataBR],
-      ['Setor', 'Produção / PCP'],
-      ['Gaiolas', f.totalGaiolas],
-      ['Situação', f.situacaoHTML],
+    titulo: 'CONTROLE DE SAÍDA PEÇAS BRUTAS',
+    codigos: [
+      'ESB3830', 'ESB3855', 'ESB3788', 'ESB3686', 'ESB3799', 'ESB3680', 'ESB3692', 'ESB3689', 'ESB3757', 'ESB3798',
+      'ITB13952', 'ITB13951', 'ITB14082', 'ITB14083', 'ITB15325', 'ITB15324', 'ITB16210', 'ITB16211', 'ITB12756', 'ITB12757',
+      'MUB50696', 'MUB50697', 'MUB50698', 'MUB63102', 'MUB63103', 'MUB1088', 'MUB1083', 'MUB1089', 'MUB1090',
+      'SUB5028', 'SUB5029', 'SUB5033', 'COL5937', 'PRB', 'PRB',
+      'MK 385600', 'MK 385601', 'MK 385602', 'MK 401-1', 'MKB385601', 'RETRABALHO',
     ],
-    colunas: [                         // colunas da tabela principal
-      ['hora', 'Hora'], ['lote', 'Lote'], ['cliente', 'Cliente'], ['codigo_peca', 'Cód. / Peça'],
-      ['quantidade', 'Qtd', 'n'], ['quem_fez', 'Quem fez'], ['pre_inspecao_por', 'Pré-inspeção'],
-      ['destino', 'Destino'], ['apontado_por', 'Apontado por'],
-    ],
-    assinaturas: ['Responsável Produção', 'PCP', 'Conferido por'],
-    rodape: 'Documento gerado pelo sistema de gaiolas NFC — a versão oficial é a registrada no fechamento.',
+    rodape: ['PROD003-REV00 21/08/15 (armazenamento produção, proteção pasta, recuperação por data', 'Tempo de retenção 6 meses, disposição destruir)'],
   };
   </script>
   <script>
@@ -224,6 +258,41 @@
       <div><h3>${titulo}</h3><table class="folha-tab"><thead><tr><th>${rotulo}</th><th class="n">Gaiolas</th><th class="n">Peças</th></tr></thead>
       <tbody>${grupos.map((g) => `<tr><td>${G.esc(g.nome)}</td><td class="n">${g.gaiolas}</td><td class="n">${G.fmtNum(g.pecas)}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}</tbody></table></div>`;
 
+    // Linha do papel para a peça apontada. Compara só letras e números ("MK 401-1" = MK4011):
+    // igual, ou o código do papel termina com a peça e o que sobra na frente são só letras
+    // (ITB14082 ← "14082", MUB1083 ← "1083"). Empate (ex.: MK 385601 e MKB385601): prefere a
+    // linha cujo prefixo começa com as 2 primeiras letras do cliente; senão a primeira da lista.
+    const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    function linhaDoPapel(peca, cliente) {
+      const p = norm(peca);
+      if (!p) return -1;
+      const exata = FOLHA.codigos.findIndex((c) => norm(c) === p);
+      if (exata >= 0) return exata;
+      const cand = [];
+      FOLHA.codigos.forEach((c, i) => {
+        const n = norm(c);
+        if (n.length > p.length && n.endsWith(p) && /^[A-Z]+$/.test(n.slice(0, n.length - p.length))) cand.push(i);
+      });
+      if (cand.length <= 1) return cand.length ? cand[0] : -1;
+      const ini = norm(cliente).slice(0, 2);
+      return cand.find((i) => norm(FOLHA.codigos[i]).startsWith(ini)) ?? cand[0];
+    }
+    function montarGrade(internas) {
+      const grade = FOLHA.codigos.map((codigo) => ({ codigo, qtds: [], total: 0 }));
+      const extras = new Map();
+      internas.forEach((l) => {
+        const q = Number(l.quantidade) || 0;
+        const i = linhaDoPapel(l.codigo_peca, l.cliente);
+        const r = i >= 0 ? grade[i] : extras.get(l.codigo_peca) || extras.set(l.codigo_peca, { codigo: l.codigo_peca, qtds: [], total: 0, extra: true }).get(l.codigo_peca);
+        r.qtds.push(q);
+        r.total += q;
+      });
+      // códigos que não estão no papel entram antes de RETRABALHO (última linha)
+      const ret = grade.findIndex((r) => r.codigo === 'RETRABALHO');
+      if (extras.size) grade.splice(ret >= 0 ? ret : grade.length, 0, ...extras.values());
+      return grade;
+    }
+
     function desenhar() {
       const { folha, linhas, canceladas, alteracoes, emCorrecao } = ultimo;
       const internas = linhas.filter((l) => l.origem !== 'externa'), externas = linhas.filter((l) => l.origem === 'externa');
@@ -242,40 +311,39 @@
       }
       if (bf) bf.classList.toggle('oculto', !!folha);
 
-      const situacaoHTML = folha
-        ? `<span class="carimbo fechada">FECHADA</span><br>${G.esc(folha.fechada_por)} · ${G.fmtDataHora(folha.fechada_em)}`
+      // Cada gaiola da Produção vai para a linha do código dela no papel; o que não tem linha
+      // entra no fim (antes de RETRABALHO). Externas (etiqueta azul) não são saída de peça bruta.
+      const grade = montarGrade(internas);
+      const totalGeral = grade.reduce((s, r) => s + r.total, 0);
+      const carimbo = folha
+        ? `<span class="carimbo fechada">FECHADA</span> <span class="saida-quem">${G.esc(folha.fechada_por)} · ${G.fmtDataHora(folha.fechada_em)}</span>`
         : '<span class="carimbo aberta">ABERTA</span>';
-      const campos = FOLHA.campos({ dataBR: G.fmtData(data), totalGaiolas: String(linhas.length), situacaoHTML });
-      const celula = (l, k) => {
-        if (k === 'quantidade') return G.fmtNum(l.quantidade);
-        if (k === 'destino') return l.origem === 'externa' ? 'Etiqueta azul' : l.destino === 'jatear' ? 'Jatear' : 'Esmaltar';
-        return G.esc(l[k] ?? '—');
-      };
-      const html = `<div class="folha">
-        <div class="folha-cab">
-          <div class="empresa">${FOLHA.empresa}</div>
-          <div class="titulo">${G.esc(FOLHA.titulo)}</div>
-          <div class="doc"><span><b>Doc.:</b> ${G.esc(FOLHA.codigoDoc)}</span><span><b>Revisão:</b> ${G.esc(FOLHA.revisao)}</span><span><b>Data rev.:</b> ${G.esc(FOLHA.dataRevisao)}</span></div>
+      const html = `<div class="folha saida">
+        <div class="saida-cab">
+          <h2>${G.esc(FOLHA.titulo)}</h2>
+          <div class="saida-data">DATA <span>${G.fmtData(data)}</span></div>
         </div>
-        <div class="folha-campos">${campos.map(([k, v]) => `<div><b>${G.esc(k)}</b>${v}</div>`).join('')}</div>
-        ${linhas.length ? `<table class="folha-tab principal">
-          <thead><tr>${FOLHA.colunas.map(([, t, c]) => `<th class="${c || ''}">${t}</th>`).join('')}</tr></thead>
-          <tbody>${linhas.map((l) => `<tr class="${l.origem === 'externa' ? 'externa' : ''}">${FOLHA.colunas.map(([k, , c]) => `<td class="${c || ''}">${celula(l, k)}</td>`).join('')}</tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="4">Total</td><td class="n">${G.fmtNum(bruta + ext)}</td><td colspan="${FOLHA.colunas.length - 5}">${linhas.length} gaiola(s)/lote(s)</td></tr></tfoot>
-        </table>` : '<div class="vazio-folha">Nenhuma gaiola apontada neste dia.</div>'}
-        ${linhas.length ? `<div class="folha-totais">
-          ${tabelaTotais('Totais por peça', 'Cód. / Peça', agrupar(linhas, 'codigo_peca'))}
-          ${tabelaTotais('Totais por cliente', 'Cliente', agrupar(linhas, 'cliente'))}
-          <div class="total-geral">
-            <span>Total geral de peça bruta do dia</span>
-            <span class="grande">${G.fmtNum(bruta)}</span>
-            <span>${internas.length} gaiola(s) da Produção</span>
-            ${externas.length ? `<span style="margin-top:6px">Externas (etiqueta azul): <b>${G.fmtNum(ext)}</b> em ${externas.length} lote(s)</span>` : ''}
-          </div>
-        </div>` : ''}
-        <div class="assinaturas" style="--n:${FOLHA.assinaturas.length}">${FOLHA.assinaturas.map((a) => `<div>${G.esc(a)}</div>`).join('')}</div>
-        <div class="folha-rodape"><span>${G.esc(FOLHA.rodape)}</span><span>Impresso em ${G.fmtDataHora(new Date())}</span></div>
-      </div>`;
+        <div class="saida-sit">${carimbo}</div>
+        <table class="saida-tab">
+          <thead><tr><th class="cod">CÓDIGO</th><th>QUANTIDADE</th><th class="tot">TOTAL</th></tr></thead>
+          <tbody>${grade.map((r) => `<tr class="${r.total ? 'tem' : ''}${r.extra ? ' extra' : ''}">
+            <td class="cod">${G.esc(r.codigo)}</td>
+            <td class="qtds">${r.qtds.map((q) => G.fmtNum(q)).join(' + ')}</td>
+            <td class="tot">${r.total ? G.fmtNum(r.total) : ''}</td></tr>`).join('')}</tbody>
+        </table>
+        <div class="saida-geral">TOTAL GERAL: <span>${G.fmtNum(totalGeral)}</span></div>
+        <div class="saida-rodape">${FOLHA.rodape.map((t) => `<div>${G.esc(t)}</div>`).join('')}</div>
+        ${externas.length ? `<div class="saida-ext">Externas (etiqueta azul), fora desta folha: ${G.fmtNum(ext)} pç em ${externas.length} lote(s).</div>` : ''}
+        <div class="saida-impresso">Impresso em ${G.fmtDataHora(new Date())}</div>
+      </div>
+      ${linhas.length ? `<details class="card nao-imprimir saida-detalhe"><summary>Gaiolas do dia (detalhe: hora, lote, quem fez) — ${linhas.length}</summary>
+        <div class="tabela-wrap" style="margin-top:10px"><table class="tabela">
+          <thead><tr><th>Hora</th><th>Peça</th><th>Cliente</th><th class="num">Qtd</th><th>Quem fez</th><th>Pré-inspeção</th><th>Destino</th><th>Apontado por</th><th>Lote</th></tr></thead>
+          <tbody>${linhas.map((l) => `<tr><td>${G.esc(l.hora || '—')}</td><td><strong>${G.esc(l.codigo_peca)}</strong></td><td>${G.esc(l.cliente)}</td><td class="num">${G.fmtNum(l.quantidade)}</td>
+            <td>${G.esc(l.quem_fez || '—')}</td><td>${G.esc(l.pre_inspecao_por || '—')}</td>
+            <td>${l.origem === 'externa' ? 'Etiqueta azul' : l.destino === 'jatear' ? 'Jatear' : 'Liberar'}</td><td>${G.esc(l.apontado_por || '—')}</td>
+            <td><span class="lote-cod">${G.esc(l.lote || '')}</span></td></tr>`).join('')}</tbody>
+        </table></div></details>` : ''}`;
       const alvo = G.$('[data-folha]', app);
       // Não redesenha se nada mudou (evita piscar com o Realtime); ignora o "Impresso em".
       const chave = html.replace(/Impresso em [^<]*/, '');
