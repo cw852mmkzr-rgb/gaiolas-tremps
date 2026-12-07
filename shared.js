@@ -394,7 +394,8 @@
       if (e.acao === 'registrar_externa' && d.cliente) extra = `<div class="pequeno">${G.esc(d.cliente)} · ${G.esc(d.codigo_peca)} · ${G.fmtNum(d.quantidade)} pç</div>`;
       if (e.acao === 'recusar' && d.campos) extra = `<div class="pequeno">Campos: ${d.campos.map((k) => G.esc(G.CAMPOS[k] || k)).join(', ')}</div>`;
       if (e.acao === 'expedir') extra = `<div class="pequeno">Chegou ${G.fmtNum(d.recebido)} (embalado ${G.fmtNum(d.embalado_da_gaiola)} + sobra ${G.fmtNum(d.sobra_gerada)})${d.sobra_usada ? ` · usou ${G.fmtNum(d.sobra_usada)} do estoque` : ''}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}${d.excesso ? ` · a mais ${G.fmtNum(d.excesso)}` : ''}</div>`;
-      if (e.acao === 'justificar' && d.itens) extra = `<div class="pequeno">${d.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(d.total)} pç${d.recuperadas ? ` · ${G.fmtNum(d.recuperadas)} recuperadas (voltaram para o lote)` : ''}</div>`;
+      if (e.acao === 'justificar' && d.automatica) extra = `<div class="pequeno">Abatido do retrabalho apontado: ${(d.defeitos || []).map((x) => `${G.fmtNum(x.quantidade)} ${G.esc(x.nome)}`).join(' + ')} = ${G.fmtNum(d.total)} pç</div>`;
+      else if (e.acao === 'justificar' && d.itens) extra = `<div class="pequeno">${d.itens.map((i) => `${G.fmtNum(i.quantidade)} pç`).join(' + ')} = ${G.fmtNum(d.total)} pç${d.recuperadas ? ` · ${G.fmtNum(d.recuperadas)} recuperadas (voltaram para o lote)` : ''}</div>`;
       if (e.acao === 'corrigir_quantidade') extra = `<div class="pequeno">Nova quantidade ${G.fmtNum(d.quantidade)}${d.falta ? ` · falta ${G.fmtNum(d.falta)}` : ''}</div>`;
       if (e.acao === 'situacao_gaiola' && d.situacao) extra = `<div class="pequeno">Situação: ${G.esc(d.situacao)}</div>`;
       return `<li style="--cor:${['recusar', 'cancelar'].includes(e.acao) ? 'var(--vermelho)' : corSetor(e.setor)}">
