@@ -402,13 +402,47 @@
   // Sair ou 4 h sem uso também voltam para a tela do setor.
   function modoPessoal() { return localStorage.getItem('gaiola_modo') === 'pessoal'; }
   function sairModoPessoal() { localStorage.removeItem('gaiola_modo'); }
-  function entrarModoPessoal() {
+  // O login pessoal fica guardado neste aparelho enquanto a pessoa volta para a tela do setor
+  // (pedido 07/12/2026: "sempre pede senha e login"). Vale até 4 h sem uso; "Trocar usuário"
+  // (G.sair) apaga. O celular só tem uma sessão por vez, então trocamos entre as duas.
+  const CHAVE_PESSOAL = 'gaiola_sessao_pessoal';
+  async function guardarSessaoPessoal() {
+    try {
+      const { data } = await G.sb.auth.getSession();
+      const s = data && data.session;
+      if (s && s.refresh_token) {
+        localStorage.setItem(CHAVE_PESSOAL, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, em: Date.now() }));
+      }
+    } catch (_) {}
+  }
+  async function retomarSessaoPessoal() {
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(CHAVE_PESSOAL) || 'null'); } catch (_) {}
+    localStorage.removeItem(CHAVE_PESSOAL);   // um token de atualização só pode ser usado uma vez
+    if (!g || !g.refresh_token || Date.now() - (g.em || 0) > G.HORAS_INATIVO_PAREADO * 3600000) return null;
+    try {
+      const { error } = await G.sb.auth.setSession({ access_token: g.access_token, refresh_token: g.refresh_token });
+      if (error) return null;
+      const eu = await G.carregarEu();
+      return eu && !G.ehCelular(eu) ? eu : null;
+    } catch (_) { return null; }
+  }
+  async function entrarModoPessoal() {
     localStorage.setItem('gaiola_modo', 'pessoal');
+    carregando('Entrando…');
+    const eu = await retomarSessaoPessoal();
+    if (eu) {
+      C.eu = eu; C.euCarregado = true; C.vigiando = false;
+      G.marcarUso(true);
+      history.replaceState(null, '', location.pathname);
+      return rota();
+    }
     telaEntrar();
   }
   async function voltarParaSetor() {
     sairModoPessoal();
-    if (!G.ehCelular(C.eu)) { try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {} }
+    // Não desloga no servidor (isso invalidaria o login guardado): só guarda e troca para a conta do celular.
+    if (C.eu && !G.ehCelular(C.eu)) await guardarSessaoPessoal();
     C.eu = null; C.euCarregado = false; C.vigiando = false;
     history.replaceState(null, '', location.pathname);
     rota();

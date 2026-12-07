@@ -478,6 +478,7 @@
   G.sair = async (msg) => {
     try { await G.sb.auth.signOut({ scope: 'local' }); } catch (_) {}
     localStorage.removeItem('gaiola_ultimo_uso');
+    localStorage.removeItem('gaiola_sessao_pessoal');   // login pessoal guardado no celular do setor (celular.js)
     if (msg) sessionStorage.setItem('gaiola_msg_login', msg);
     location.reload();
   };
