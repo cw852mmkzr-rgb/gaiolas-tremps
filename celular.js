@@ -805,7 +805,7 @@
   //   27 (Total Esmaltação) são calculados. Os apontamentos formam o saldo do dia, que o banco usa
   //   para abater a falta dos lotes na Expedição (sql/retrabalho_saldo.sql).
   // =================================================================
-  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '', editar: sessionStorage.getItem('gaiola_ret_corrigir') === '1' };
+  const R = { defeitos: [], apont: [], lotes: [], timer: null, canal: null, ultimaLinha: '', editar: false };   // modo "casas viram campos" desligado (08/12: botões tirados); corrigir = link do painel do +
   const normPeca = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const chaveExtras = () => 'gaiola_ret_codigos_' + G.hojeSP();   // códigos adicionados à mão hoje
   const extrasRet = () => { try { return JSON.parse(localStorage.getItem(chaveExtras()) || '[]'); } catch (_) { return []; } };
@@ -828,8 +828,6 @@
       </div>
       <p class="muted pequeno foc-p-dica" data-ret-dica></p>
       <div class="foc-p-acoes">
-        <button class="btn" type="button" data-ret-editar></button>
-        <button class="btn" type="button" data-ret-desfazer disabled>Desfazer o último toque</button>
         <button class="btn" type="button" data-ret-imprimir>Imprimir / PDF</button>
       </div>
       <div class="foc-p-saldo muted pequeno" data-ret-saldo></div>`;
@@ -847,12 +845,6 @@
     };
     G.$('[data-ret-usar]', box).addEventListener('click', usar);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') usar(); });
-    G.$('[data-ret-desfazer]', box).addEventListener('click', desfazerUltimo);
-    G.$('[data-ret-editar]', box).addEventListener('click', () => {
-      R.editar = !R.editar;
-      sessionStorage.setItem('gaiola_ret_corrigir', R.editar ? '1' : '');
-      desenharRet(true);
-    });
     G.$('[data-ret-imprimir]', box).addEventListener('click', imprimirFoc044);
     ligarCasasRet(G.$('[data-ret-tab]', box));
     carregarCadastros().catch(() => {});   // datalist de peças (dl-pec)
@@ -950,15 +942,7 @@
     const digitando = document.activeElement && document.activeElement.classList.contains('foc-inp') && alvo.contains(document.activeElement);
     const html = R.defeitos.length ? tabelaFoc(ls, true) : '<div class="vazio">Nenhum defeito cadastrado. Peça ao Admin (Cadastros › Defeitos).</div>';
     if ((forcar || !digitando) && alvo._html !== html) { const x = alvo.scrollLeft; alvo.innerHTML = html; alvo._html = html; alvo.scrollLeft = x; }
-    G.$('[data-ret-editar]', box).textContent = R.editar ? '✓ Terminar correção' : '✏ Corrigir números (diminuir)';
-    G.$('[data-ret-editar]', box).classList.toggle('btn-primario', R.editar);
-    G.$('[data-ret-dica]', box).textContent = R.editar
-      ? 'Correção: digite o total certo da casa (serve para diminuir) e aperte Enter ou mude de casa. Casa vazia = 0. Depois toque em "Terminar correção".'
-      : 'Clique no + da casa (código × defeito) e diga quantas peças a mais. O número fica salvo na casa e vai somando a cada +.';
-    const bd = G.$('[data-ret-desfazer]', box);
-    const ult = R.ultimos[R.ultimos.length - 1];
-    bd.disabled = !ult;
-    bd.textContent = ult ? `Desfazer o último: +${G.fmtNum(ult.quantidade)} ${ult.defeito} (${ult.codigo_peca})` : 'Desfazer o último toque';
+    G.$('[data-ret-dica]', box).textContent = 'Clique no + da casa (código × defeito) e diga quantas peças a mais. O número fica salvo na casa e vai somando. Errou? No painel do +, "Corrigir o total".';
     const ab = ls.reduce((t, l) => t + l.abatido, 0), sal = ls.reduce((t, l) => t + l.saldo, 0);
     G.$('[data-ret-saldo]', box).textContent = ab || sal ? `Hoje: ${G.fmtNum(ab)} peça(s) já abatida(s) da falta de lotes · saldo ${G.fmtNum(sal)} ainda sem lote.` : '';
   }
@@ -1071,7 +1055,6 @@
     try {
       const r = await G.rpc('gaiola_retrabalho_ajustar', { p_token: G.token(), p_codigo_peca: cod, p_defeito_id: defId, p_total: total });
       G.vibrar(25);
-      R.ultimos = [];   // os toques anteriores mudaram: o "desfazer" recomeça daqui
       R.ultimaLinha = normPeca(cod);
       G.toast(`${d.nome} (${cod}): ${G.fmtNum(r.antes)} → ${G.fmtNum(r.total)}.`, 'ok');
       if (r.abatido) G.toast(`${G.fmtNum(r.abatido)} peça(s) abatida(s) da falta de um lote.`, 'ok', 4000);
@@ -1095,7 +1078,6 @@
       const r = await G.rpc('gaiola_retrabalho_apontar', { p_token: G.token(), p_codigo_peca: cod, p_defeito_id: d.id, p_quantidade: qtd });
       G.vibrar(25);
       R.apont.push({ id: r.id, codigo_peca: r.codigo_peca, defeito_id: d.id, quantidade: qtd, consumido: 0, criado_em: new Date().toISOString() });
-      R.ultimos.push({ id: r.id, quantidade: qtd, defeito: `${d.codigo} · ${d.nome}`, codigo_peca: r.codigo_peca });
       R.ultimaLinha = normPeca(r.codigo_peca);
       desenharRet();
       if (r.abatido) { G.toast(`${G.fmtNum(r.abatido)} peça(s) abatida(s) da falta de um lote.`, 'ok', 4000); agendarRet(); }
@@ -1109,22 +1091,6 @@
     }
   }
 
-  async function desfazerUltimo() {
-    const ult = R.ultimos[R.ultimos.length - 1];
-    if (!ult) return;
-    const bd = G.$('[data-ret-desfazer]', app);
-    bd.disabled = true;
-    try {
-      await G.rpc('gaiola_retrabalho_desfazer', { p_token: G.token(), p_apont_id: ult.id });
-      R.ultimos.pop();
-      R.apont = R.apont.filter((a) => a.id !== ult.id);
-      G.toast(`Desfeito: +${G.fmtNum(ult.quantidade)} ${ult.defeito}.`, 'ok');
-    } catch (e) {
-      G.toast(e.message === G.SEM_REDE ? 'Sem conexão — nada foi desfeito' : e.message, 'erro', 5000);
-      if (/já justificou/.test(e.message)) R.ultimos.pop();   // não adianta tentar de novo
-    }
-    desenharRet();
-  }
 
   // PDF no layout do papel FOC044 (A4 deitado). Configuração em FOC044, no topo do arquivo.
   function imprimirFoc044() {
