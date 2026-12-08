@@ -275,7 +275,8 @@
       sec.innerHTML = `
         <div class="card pilha" style="margin-bottom:16px">
           <h2>Parear um celular ou computador</h2>
-          <div class="setores-escolha">${Object.entries(G.SETORES).map(([k, s], i) => `<label style="--c:${s.cor}"><input type="radio" name="setor" value="${k}" ${i === 0 ? 'checked' : ''}>${s.nome}</label>`).join('')}</div>
+          <div class="setores-escolha">${Object.entries(G.SETORES).concat([['admin', { nome: 'Admin (todas as etapas)', cor: '#1f2937' }]]).map(([k, s], i) => `<label style="--c:${s.cor}"><input type="radio" name="setor" value="${k}" ${i === 0 ? 'checked' : ''}>${s.nome}</label>`).join('')}</div>
+          <p class="muted pequeno" data-dica-admin hidden><strong>Admin:</strong> faz todas as etapas bipando a tag (Produção, Esmaltação, Expedição e Retrabalho) e abre as telas do PC. Só funciona com usuário e PIN de <strong>administrador</strong> (fica salvo 4 h) e não tem alarme.</p>
           <div class="linha" style="flex-wrap:nowrap">
             <input class="input" data-apelido maxlength="60" placeholder="Nome do aparelho">
             <button class="btn btn-primario" data-gerar style="white-space:nowrap">Gerar QR de ativação</button>
@@ -311,11 +312,14 @@
         const n = D.dispositivos.filter((d) => d.setor === setor).length + 1;
         apelido.value = `${G.setorNome(setor)} ${String(n).padStart(2, '0')}`;
       };
-      G.$$('input[name=setor]', sec).forEach((r) => r.addEventListener('change', sugerir));
+      G.$$('input[name=setor]', sec).forEach((r) => r.addEventListener('change', () => {
+        sugerir();
+        G.$('[data-dica-admin]', sec).hidden = G.$('input[name=setor]:checked', sec).value !== 'admin';
+      }));
       sugerir();
 
       const desenhar = () => {
-        const ordem = { producao: 1, esmaltacao: 2, expedicao: 3, retrabalho: 4 };
+        const ordem = { admin: 0, producao: 1, esmaltacao: 2, expedicao: 3, retrabalho: 4 };
         const lista = D.dispositivos.slice().sort((a, b) => (ordem[a.setor] || 9) - (ordem[b.setor] || 9) || a.apelido.localeCompare(b.apelido));
         G.$('tbody', sec).innerHTML = lista.length ? lista.map((d) => `
           <tr class="${d.ativo ? '' : 'inativo'}">
@@ -405,7 +409,11 @@
         <div class="contagem num" data-conta>30:00</div>
         <div class="codigo-ativacao"><span>Código</span><b class="mono">${G.esc(r.codigo)}</b></div>
         <ol class="pequeno" style="text-align:left;margin:4px 0 0;padding-left:20px;color:var(--ink-2)">
-          ${setor === 'retrabalho'
+          ${setor === 'admin'
+            ? `<li><strong>Celular:</strong> abra a câmera, aponte para o QR e abra o link no Chrome (o NFC só funciona nele).</li>
+               <li>O celular mostra "Aparelho pareado: ${G.esc(nome)}" e pede <strong>usuário e PIN de administrador</strong> (outro usuário não entra).</li>
+               <li>Ele faz todas as etapas bipando a tag e tem o botão para as telas do PC. Não tem alarme.</li>`
+            : setor === 'retrabalho'
             ? `<li><strong>Computador:</strong> abra ${G.esc(G.SITE_URL.replace(/^https?:\/\//, ''))}, clique em "Parear este aparelho" (embaixo do login) e digite o código acima.</li>
                <li><strong>Celular:</strong> aponte a câmera para o QR e abra o link.</li>
                <li>O aparelho mostra "Aparelho pareado: ${G.esc(nome)}", não pede usuário nem PIN e abre direto na fila do Retrabalho. O Retrabalho não tem alarme.</li>`

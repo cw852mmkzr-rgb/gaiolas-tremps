@@ -60,7 +60,7 @@
   };
   G.setorNome = (s) => (G.SETORES[s] ? G.SETORES[s].nome : G.PERFIS[s] || s || '—');
   // "da Produção" / "do Retrabalho" (o único setor masculino)
-  G.daSetor = (s) => (s === 'retrabalho' ? 'do ' : 'da ') + G.setorNome(s);
+  G.daSetor = (s) => (s === 'admin' ? 'Admin' : (s === 'retrabalho' ? 'do ' : 'da ') + G.setorNome(s));
 
   G.STATUS = {
     vazia: { nome: 'Disponível', cls: 'cinza' },

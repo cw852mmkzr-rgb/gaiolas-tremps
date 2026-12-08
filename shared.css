@@ -228,6 +228,7 @@ textarea.input { min-height: 120px; resize: vertical; font-family: ui-monospace,
 .selo.esmaltacao { background: var(--esmaltacao-claro); color: #92400e; }
 .selo.expedicao  { background: var(--expedicao-claro);  color: var(--expedicao); }
 .selo.retrabalho { background: var(--retrabalho-claro); color: #6d28d9; }
+.selo.admin      { background: #1f2937; color: #fff; }
 .selo.vermelho   { background: var(--vermelho-claro);   color: #b91c1c; }
 .selo.cinza      { background: #f1f5f9; color: var(--muted); }
 .selo.ok         { background: var(--expedicao-claro);  color: var(--expedicao); }

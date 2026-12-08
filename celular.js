@@ -35,17 +35,26 @@
   // =================================================================
   // Base: cabeçalho, mensagens, navegação
   // =================================================================
+  // Celular ADMIN (pedido 08/12/2026): faz todas as etapas bipando a tag e abre as telas do PC.
+  // Só entra com usuário admin (sem conta interna). As abas escolhem de qual setor é a lista do início;
+  // ao ler uma tag, abre a etapa em que o lote está (o banco registra no setor da etapa).
+  const SETORES_ADM = ['producao', 'esmaltacao', 'expedicao', 'retrabalho'];
+  const ehAdmDisp = () => (G.dispositivo() || {}).setor === 'admin';
+  const admSetor = () => { const s = sessionStorage.getItem('gaiola_adm_setor'); return SETORES_ADM.includes(s) ? s : 'producao'; };
+  const setorTela = () => { const d = G.dispositivo(); return d ? (d.setor === 'admin' ? admSetor() : d.setor) : null; };
+
   function aplicarSetor() {
-    const d = G.dispositivo();
-    if (d && d.setor) document.body.dataset.setor = d.setor; else delete document.body.dataset.setor;
-    G.$('meta[name="theme-color"]').setAttribute('content', d && G.SETORES[d.setor] ? G.SETORES[d.setor].cor : '#0a0d12');
+    const s = setorTela();
+    if (s) document.body.dataset.setor = s; else delete document.body.dataset.setor;
+    document.body.classList.toggle('disp-admin', ehAdmDisp());
+    G.$('meta[name="theme-color"]').setAttribute('content', s && G.SETORES[s] ? G.SETORES[s].cor : '#0a0d12');
   }
 
   function desenharCab(eu) {
     const d = G.dispositivo();
     G.cabecalho(cab, {
       titulo: d ? d.apelido : G.NOME,
-      subtitulo: d ? 'Aparelho ' + G.daSetor(d.setor) : (eu ? 'Início' : ''),
+      subtitulo: d ? (d.setor === 'admin' ? 'Celular Admin · todas as etapas' : 'Aparelho ' + G.daSetor(d.setor)) : (eu ? 'Início' : ''),
       menu: false,
       eu: G.ehCelular(eu) ? null : eu,   // celular pareado: sem nome de pessoa nem "Trocar usuário"
     });
@@ -148,10 +157,10 @@
         C.eu = await G.carregarEu();
         // Celular pareado: entra sozinho com a conta do celular (sem usuário/PIN).
         // ...a não ser que alguém tenha entrado com o próprio usuário para ver o Início (modo pessoal).
-        if (G.token() && !G.ehCelular(C.eu)) {
+        if (G.token() && !ehAdmDisp() && !G.ehCelular(C.eu)) {
           if (!(modoPessoal() && C.eu)) { sairModoPessoal(); C.eu = await entrarCelular(C.eu); }
         }
-        if (G.ehCelular(C.eu)) sairModoPessoal();   // desistiu do login: segue na tela do setor
+        if (G.ehCelular(C.eu) || ehAdmDisp()) sairModoPessoal();   // o Admin não tem "modo pessoal": já entra com o usuário   // desistiu do login: segue na tela do setor
         C.euCarregado = true;
       } catch (e) {
         desenharCab(null);
@@ -169,13 +178,21 @@
       }
     }
     const eu = C.eu;
+    if (eu && ehAdmDisp() && !(eu.perfis || []).includes('admin')) {
+      desenharCab(null);
+      return telaMensagem({
+        titulo: 'Celular Admin',
+        texto: `Este celular faz todas as etapas e só funciona com usuário administrador. ${eu.nome || 'Este usuário'} não é admin.`,
+        botoes: [{ texto: 'Trocar usuário', classe: 'btn-primario', acao: () => G.sair() }],
+      });
+    }
     if (eu && !C.vigiando && !G.ehCelular(eu)) {   // celular pareado não sai por inatividade
       C.vigiando = true;
       if (await G.vigiarInatividade(G.token() ? G.HORAS_INATIVO_PAREADO : G.HORAS_INATIVO_PESSOAL)) return;
     }
     desenharCab(eu);
     window.scrollTo(0, 0);
-    if (eu && G.token() && (G.dispositivo() || {}).setor !== 'retrabalho') iniciarAlarmes();   // o Retrabalho não tem alarme
+    if (eu && G.token() && !['retrabalho', 'admin'].includes((G.dispositivo() || {}).setor)) iniciarAlarmes();   // Retrabalho e Admin não têm alarme
     if (eu) ligarRealtime();   // mudanças chegam ao vivo em qualquer tela, não só no início
 
     // Abriu pela notificação do alarme: conta como "Recebido"
@@ -246,7 +263,7 @@
     const temPainel = minhas.has('gerencia.html');
     app.innerHTML = `<div class="ini">
       ${d ? `<div class="faixa-voltar-setor"><span>Este celular é <strong>${G.esc(d.apelido)}</strong> (${G.esc(G.setorNome(d.setor))})</span>
-        <button type="button" class="btn btn-primario" data-voltar-setor>◀ Voltar para a tela do setor (NFC)</button></div>` : ''}
+        <button type="button" class="btn btn-primario" data-voltar-setor>◀ ${d.setor === 'admin' ? 'Voltar para as etapas (NFC)' : 'Voltar para a tela do setor (NFC)'}</button></div>` : ''}
       <header class="ini-hero">
         <div class="ini-hero-txt">
           <p class="ini-data">${G.esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))}</p>
@@ -328,7 +345,9 @@
         telaMensagem({
           icone: '✓', tipo: 'ok',
           titulo: `Aparelho pareado: ${r.apelido}`,
-          texto: r.setor === 'expedicao'
+          texto: r.setor === 'admin'
+            ? 'Este é o celular ADMIN: faz todas as etapas (Produção, Esmaltação, Expedição e Retrabalho) bipando a tag e abre as telas do PC. Entre com seu usuário e PIN de administrador (fica salvo 4 h).'
+            : r.setor === 'expedicao'
             ? 'Este aparelho agora é da Expedição. Não precisa de usuário nem PIN: as gaiolas para conferir aparecem na tela.'
             : r.setor === 'retrabalho'
               ? 'Este aparelho agora é do Retrabalho. Não precisa de usuário nem PIN: os lotes com falta para justificar aparecem na tela.'
@@ -387,7 +406,7 @@
       : '';
     G.telaLogin(app, {
       titulo: d ? d.apelido : '',
-      subtitulo: d ? `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.` : 'Use seu usuário e o PIN de 6 números.',
+      subtitulo: d ? (d.setor === 'admin' ? 'Celular Admin: entre com seu usuário e PIN de administrador.' : `Celular da ${G.setorNome(d.setor)}. Use seu usuário e o PIN de 6 números.`) : 'Use seu usuário e o PIN de 6 números.',
       aoEntrar: (eu) => {
         C.eu = eu; C.euCarregado = true;
         // Fora do celular de setor, quem entra sempre cai no menu inicial (mesmo vindo de um link de gaiola).
@@ -446,6 +465,7 @@
     telaEntrar();
   }
   async function voltarParaSetor() {
+    if (ehAdmDisp()) { history.replaceState(null, '', location.pathname); return rota(); }   // Admin: só volta às etapas
     sairModoPessoal();
     // Não desloga no servidor (isso invalidaria o login guardado): só guarda e troca para a conta do celular.
     if (C.eu && !G.ehCelular(C.eu)) await guardarSessaoPessoal();
@@ -701,7 +721,8 @@
     // Fora dos celulares de setor (PC, celular pessoal): só o menu das telas.
     // Ler gaiola / parear / etapas ficam só nos celulares pareados.
     if (!token) return telaMenu(eu);
-    if (modoPessoal() && !G.ehCelular(eu)) return telaMenu(eu, true);
+    if (modoPessoal() && !G.ehCelular(eu) && !ehAdmDisp()) return telaMenu(eu, true);
+    if (ehAdmDisp() && new URLSearchParams(location.search).get('tela') === 'menu') { C.tela = 'menu'; return telaMenu(eu, true); }
 
     let ator;
     try {
@@ -720,16 +741,20 @@
     G.salvarPareamento({ token, setor: ator.setor, apelido: ator.apelido });
     aplicarSetor();
     desenharCab(eu);
-    const s = ator.setor;
+    const adm = ator.setor === 'admin';
+    const s = adm ? admSetor() : ator.setor;
+    if (s !== 'retrabalho') document.body.classList.remove('ret-folha');
     const tituloLista = { producao: 'Aguardando liberação do jateamento', esmaltacao: 'Disponíveis para esmaltar', expedicao: 'Gaiolas para conferir', retrabalho: 'Fila do retrabalho — faltas para justificar' }[s];
     const dica = {
       expedicao: 'Toque na gaiola da lista para confirmar a chegada ou avisar se teve algo errado.',
       retrabalho: 'Só o que sobrou da falta depois de abater o retrabalho apontado hoje. Toque no lote para justificar.',
     }[s];
     app.innerHTML = `
-      <div class="faixa-setor"><div class="faixa-setor-txt"><div class="t1">${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
-        <button type="button" class="btn faixa-inicio" data-ir-inicio title="Início / outras telas (entrar com usuário e PIN)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>Início</button></div>
+      <div class="faixa-setor"><div class="faixa-setor-txt"><div class="t1">${adm ? 'ADMIN · ' : ''}${G.esc(G.setorNome(s).toUpperCase())}</div><div class="t2">${G.esc(ator.apelido)}${eu.nome && eu.nome !== ator.apelido ? ' · ' + G.esc(eu.nome) : ''}</div></div>
+        <button type="button" class="btn faixa-inicio" data-ir-inicio title="${adm ? 'Telas do PC (Painel, Folha, Histórico, Admin…)' : 'Início / outras telas (entrar com usuário e PIN)'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>${adm ? 'Telas do PC' : 'Início'}</button></div>
+      ${adm ? `<nav class="adm-setores" aria-label="Etapas">${SETORES_ADM.map((x) => `<button type="button" data-adm-setor="${x}" class="${x === s ? 'ativo' : ''}" style="--cor:${G.SETORES[x].cor}" aria-pressed="${x === s}">${G.esc(G.setorNome(x))}</button>`).join('')}</nav>` : ''}
       <div class="pagina-estreita">
+        ${adm ? '<p class="muted pequeno adm-dica">Bipe a tag de qualquer gaiola: abre a etapa em que o lote está. As abas só mudam a lista de baixo.</p>' : ''}
         <div data-alarmes-card></div>
         <div data-alertas></div>
         ${s === 'retrabalho' ? `<div class="ret-abas" role="tablist">
@@ -738,7 +763,8 @@
           </div>
           <div data-ret-apontar></div>` : ''}
         <div data-painel-lista>
-        ${dica ? `<p class="muted" style="margin:4px 0 0">${G.esc(dica)}</p>` : '<button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>'}
+        ${adm || !dica ? '<button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>' : ''}
+        ${dica ? `<p class="muted" style="margin:${adm ? '10px' : '4px'} 0 0">${G.esc(dica)}</p>` : ''}
         ${s === 'esmaltacao' ? '<button class="btn btn-grande" data-etiqueta style="margin-top:10px">Registrar etiqueta azul</button>' : ''}
         ${s === 'esmaltacao' ? '<div data-fila-box class="oculto"><div class="titulo-secao">Fila do PCP para hoje</div><div class="card fila-pcp" data-fila></div></div>' : ''}
         <div class="titulo-secao"><span>${G.esc(tituloLista)}</span><span data-total></span></div>
@@ -751,7 +777,12 @@
         <div class="rodape-aparelho"><button type="button" class="btn btn-fantasma btn-pequeno" data-desparear>Desparear este aparelho</button></div>
       </div>`;
     G.$('[data-desparear]', app).addEventListener('click', G.desparearAparelho);
-    G.$('[data-ir-inicio]', app).addEventListener('click', entrarModoPessoal);
+    G.$('[data-ir-inicio]', app).addEventListener('click', adm ? () => irPara('tela=menu') : entrarModoPessoal);
+    G.$$('[data-adm-setor]', app).forEach((b) => b.addEventListener('click', () => {
+      sessionStorage.setItem('gaiola_adm_setor', b.dataset.admSetor);
+      G.vibrar(20);
+      telaInicio(eu);
+    }));
     const bl = G.$('[data-ler]', app);
     if (bl) bl.addEventListener('click', abrirLeitor);
     const be = G.$('[data-etiqueta]', app);
@@ -759,7 +790,7 @@
     C.tela = 'inicio';
     C.conhecidos = null;
     C.ultimaPend = null;
-    cardAlarmes(G.$('[data-alarmes-card]', app), s);
+    if (!adm) cardAlarmes(G.$('[data-alarmes-card]', app), s);
     if (s === 'retrabalho') telaRetrabalho();
     await carregarPendencias();
     carregarEnviados(s);
@@ -1363,7 +1394,7 @@
     const erroBox = G.$('[data-erro-pend]', app);
     let r;
     try {
-      r = await G.rpc('gaiola_pendencias', { p_token: G.token() });
+      r = await G.rpc('gaiola_pendencias', ehAdmDisp() ? { p_token: G.token(), p_setor: admSetor() } : { p_token: G.token() });
     } catch (e) {
       if (C.tela !== 'inicio') return;
       erroBox.textContent = e.message === G.SEM_REDE ? 'Sem conexão — a lista pode estar desatualizada.' : e.message;
@@ -1481,6 +1512,10 @@
       const lidaNaMao = !!(cod && l && l.codigo === cod && ['nfc', 'qr', 'link'].includes(l.via) && Date.now() - l.em < 120000);
       const problemaTag = cod ? await conferirTag(cod) : null;
       if (problemaTag) { G.vibrar([300, 100, 300]); G.bipe('erro'); return telaVer(alvo, eu, problemaTag); }
+      if (ler.pode_agir && ehAdmDisp() && SETORES_ADM.includes(ler.setor_da_vez)) {
+        sessionStorage.setItem('gaiola_adm_setor', ler.setor_da_vez);   // a cor e a volta seguem a etapa do lote
+        aplicarSetor();
+      }
       if (ler.pode_agir) return telaAcao(ler, eu, lidaNaMao);
       await telaVer(alvo, eu, null, ler);
       vigiarTela(() => { C.leitura = leituraAntes; return telaLote({ gaiola, ciclo }, eu); });
@@ -1994,7 +2029,7 @@
   // ---------------- ESMALTAÇÃO: etiqueta azul (peças de fora, sem tag) ----------------
   async function telaEtiquetaAzul(eu) {
     const d = G.dispositivo();
-    if (!d || d.setor !== 'esmaltacao') {
+    if (!d || (d.setor !== 'esmaltacao' && d.setor !== 'admin')) {
       return telaMensagem({ titulo: 'Só no celular da Esmaltação', texto: 'A etiqueta azul é registrada pelo celular pareado da Esmaltação.', botoes: [{ texto: 'Início', classe: 'btn-primario', acao: () => irPara('') }] });
     }
     C.tela = 'acao';

@@ -195,6 +195,13 @@
     .qtd-modos [data-qtdmodo="certa"] { grid-column: 1 / -1; }
     .qtd-modos .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
     /* Retrabalho: abas + folha FOC044 na tela (08/12/2026: "um painel igual a esta folha") */
+    /* celular Admin: abas das 4 etapas logo abaixo da faixa */
+    .adm-setores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+    .adm-setores button { appearance: none; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: .9rem; color: var(--muted);
+      padding: 14px 4px 12px; border-bottom: 4px solid transparent; cursor: pointer; touch-action: manipulation; }
+    .adm-setores button.ativo { color: var(--cor); border-bottom-color: var(--cor); background: color-mix(in srgb, var(--cor) 8%, transparent); }
+    .adm-setores button:active { transform: translateY(1px); }
+    .adm-dica { margin: 10px 0 0; }
     .ret-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 4px 0 12px; border-radius: var(--raio); background: var(--line); }
     .ret-abas button { appearance: none; border: 0; border-radius: calc(var(--raio) - 3px); padding: 12px 8px; font: inherit; font-weight: 700; color: var(--ink-2); background: transparent; cursor: pointer; }
     .ret-abas button.ativo { background: var(--card); color: var(--setor, var(--ink)); box-shadow: var(--sombra); }

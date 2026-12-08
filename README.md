@@ -54,6 +54,8 @@ Também dá para parear de dentro do app: entrar → **Ler QR de ativação**. N
 
 Esse celular só faz as etapas do setor dele.
 Celular perdido: **Bloquear** (para na hora).
+**Celular Admin** (08/12/2026, `sql/celular_admin.sql`): em Admin → Celulares, escolha **Admin (todas as etapas)**. Esse celular faz **todas as etapas bipando a tag** — abre direto a etapa em que o lote está (Produção, Esmaltação, Expedição ou Retrabalho) — e tem abas com a lista/folha de cada setor e o botão **Telas do PC** (Painel, Folha, Histórico, Admin…). Diferente dos outros, **não entra sozinho**: pede usuário e PIN de um **administrador** (fica salvo 4 h); outro usuário é recusado (no banco: `_gaiola_ator` exige perfil admin quando o aparelho é `admin`, e `_gaiola_conta_celular` nunca cria conta interna para ele). Cada etapa fica registrada no setor da etapa, com o nome de quem entrou e o aparelho (ex.: *Admin 01*). Não tem alarme. `gaiola_pendencias(p_token, p_setor)` recebe o setor da aba.
+
 Pareou por engano? No próprio aparelho, embaixo da tela do setor: **Desparear este aparelho** (pede usuário e PIN do admin). Aparelho já bloqueado/excluído mostra **Entrar com usuário e PIN**, que esquece o pareamento daquele navegador.
 **Excluir** (só Admin): o aparelho para na hora, perde os alarmes e sai da lista. Se nunca registrou nada, é apagado de vez; se já registrou, o nome continua no histórico das gaiolas (`gaiola_excluir_dispositivo`, `sql/excluir_dispositivo.sql`). Para voltar a usar, pareie de novo.
 
