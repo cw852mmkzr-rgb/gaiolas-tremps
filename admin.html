@@ -66,6 +66,7 @@
       { id: 'alertas', nome: 'Alertas' },
       { id: 'sobras', nome: 'Sobras' },
       { id: 'lotes', nome: 'Lotes' },
+      { id: 'ajustes', nome: 'Ajustes do admin' },
     ];
 
     app.innerHTML = `
@@ -86,7 +87,7 @@
         carregadas[id] = true;
         const sec = G.$(`[data-secao="${id}"]`, app);
         sec.innerHTML = '<div class="vazio"><span class="carregando"></span></div>';
-        try { await ({ usuarios: abaUsuarios, celulares: abaCelulares, tags: abaTags, cadastros: abaCadastros, alertas: abaAlertas, sobras: abaSobras, lotes: abaLotes })[id](sec); }
+        try { await ({ usuarios: abaUsuarios, celulares: abaCelulares, tags: abaTags, cadastros: abaCadastros, alertas: abaAlertas, sobras: abaSobras, lotes: abaLotes, ajustes: abaAjustes })[id](sec); }
         catch (e) { carregadas[id] = false; sec.innerHTML = `<div class="aviso erro">${G.esc(e.message)}</div>`; }
       }
     }
@@ -1233,6 +1234,29 @@
     // =================================================================
     // LOTES (cancelar antes da Expedição)
     // =================================================================
+    // Registro escondido dos ajustes feitos pelo celular Admin (sql/ajuste_admin.sql): só o admin vê.
+    async function abaAjustes(sec) {
+      const ls = await G.q(G.sb.from('gaiola_ajustes_admin').select('id, criado_em, lote, gaiola, tipo, resumo, usuario, dispositivo, antes, depois')
+        .order('criado_em', { ascending: false }).limit(200));
+      const TIPO = { dados: 'Modificou dados', voltar: 'Voltou etapa', recebido: 'Quantidade real' };
+      const st = (j) => (j && j.status ? G.statusInfo(j.status).nome : 'apagado');
+      sec.innerHTML = `<div class="card pilha" style="margin-bottom:16px">
+          <h2>Ajustes do admin</h2>
+          <p class="muted pequeno">Correções feitas pelo celular Admin depois da etapa. Elas não contam como erro e não aparecem para os setores, nem no painel, nos relatórios ou na folha. Só ficam registradas aqui.</p>
+        </div>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead><tr><th>Quando</th><th>Lote</th><th>O que</th><th>Detalhe</th><th>Etapa antes → depois</th><th>Quem</th></tr></thead>
+          <tbody>${ls.length ? ls.map((r) => `<tr>
+            <td>${G.fmtDataHora(r.criado_em)}</td>
+            <td><strong>${G.esc(r.antes && r.antes.codigo_peca ? r.antes.codigo_peca : '—')}</strong><span class="sub">${G.esc(r.antes && r.antes.cliente ? r.antes.cliente : '')} · ${G.esc(r.gaiola ? G.nomeGaiola(r.gaiola) : r.lote || '')}</span></td>
+            <td>${G.esc(TIPO[r.tipo] || r.tipo)}</td>
+            <td>${G.esc(r.resumo || '')}</td>
+            <td>${G.esc(st(r.antes))} → ${G.esc(st(r.depois))}</td>
+            <td>${G.esc(r.usuario || '—')}<span class="sub">${G.esc(r.dispositivo || '')}</span></td>
+          </tr>`).join('') : '<tr><td colspan="6" class="vazio">Nenhum ajuste ainda.</td></tr>'}</tbody>
+        </table></div>`;
+    }
+
     async function abaLotes(sec) {
       const buscarLotes = () => G.q(G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, data_apontamento, origem, status, cliente, codigo_peca, quantidade, aberto_em, producao_por, esmaltacao_por')
         .in('status', ['aguardando_jateamento', 'disponivel_esmaltacao', 'correcao_producao', 'em_esmaltacao', 'aguardando_embalagem'])

@@ -202,6 +202,16 @@
     .adm-setores button.ativo { color: var(--cor); border-bottom-color: var(--cor); background: color-mix(in srgb, var(--cor) 8%, transparent); }
     .adm-setores button:active { transform: translateY(1px); }
     .adm-dica { margin: 10px 0 0; }
+    /* ajuste do admin no lote (só no celular Admin) */
+    .adm-ajuste { border: 2px dashed #1f2937; background: #f8fafc; }
+    .adm-ajuste-tit { font-weight: 800; font-size: .95rem; color: #1f2937; }
+    .adm-ajuste-bts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+    .adm-ajuste-bts .btn { min-height: 48px; font-weight: 700; }
+    .adm-busca { margin-top: 12px; }
+    .adm-busca summary { cursor: pointer; }
+    .adm-lote { appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--raio-sm); padding: 10px 12px; margin-top: 6px; font: inherit; cursor: pointer; }
+    .adm-lote:active { transform: translateY(1px); }
     .ret-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 4px 0 12px; border-radius: var(--raio); background: var(--line); }
     .ret-abas button { appearance: none; border: 0; border-radius: calc(var(--raio) - 3px); padding: 12px 8px; font: inherit; font-weight: 700; color: var(--ink-2); background: transparent; cursor: pointer; }
     .ret-abas button.ativo { background: var(--card); color: var(--setor, var(--ink)); box-shadow: var(--sombra); }

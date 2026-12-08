@@ -765,6 +765,7 @@
         <div data-painel-lista>
         ${adm || !dica ? '<button class="btn btn-primario btn-grande" data-ler style="min-height:84px;font-size:1.35rem;margin-top:4px">Ler gaiola</button>' : ''}
         ${dica ? `<p class="muted" style="margin:${adm ? '10px' : '4px'} 0 0">${G.esc(dica)}</p>` : ''}
+        ${adm ? cardBuscaLoteAdmin() : ''}
         ${s === 'esmaltacao' ? '<button class="btn btn-grande" data-etiqueta style="margin-top:10px">Registrar etiqueta azul</button>' : ''}
         ${s === 'esmaltacao' ? '<div data-fila-box class="oculto"><div class="titulo-secao">Fila do PCP para hoje</div><div class="card fila-pcp" data-fila></div></div>' : ''}
         <div class="titulo-secao"><span>${G.esc(tituloLista)}</span><span data-total></span></div>
@@ -778,6 +779,7 @@
       </div>`;
     G.$('[data-desparear]', app).addEventListener('click', G.desparearAparelho);
     G.$('[data-ir-inicio]', app).addEventListener('click', adm ? () => irPara('tela=menu') : entrarModoPessoal);
+    if (adm) ligarBuscaLoteAdmin();
     G.$$('[data-adm-setor]', app).forEach((b) => b.addEventListener('click', () => {
       sessionStorage.setItem('gaiola_adm_setor', b.dataset.admSetor);
       G.vibrar(20);
@@ -1667,6 +1669,7 @@
           ? `Tag marcada como <strong>${G.esc(v.situacao.toUpperCase())}</strong>.`
           : 'Gaiola vazia: a tag está disponível para um novo apontamento da Produção.'}</p></div>` : ''}
       ${aviso}
+      ${eu ? cardAjusteAdmin(c) : ''}
       ${c && eu ? '<div data-alarmes-lote></div>' : ''}
       ${c ? `<div class="card"><div class="titulo-secao">Dados</div>${dadosCiclo(c)}</div>
              ${c.foto_etiqueta && eu ? '<div class="card" data-foto><span class="carregando"></span></div>' : ''}
@@ -1683,6 +1686,7 @@
     if (bi) bi.addEventListener('click', () => irPara(''));
     if (c && eu) fotoEtiqueta(c, G.$('[data-foto]', app));
     if (c && eu) alarmesDoLote(c, G.$('[data-alarmes-lote]', app));
+    if (c && eu) ligarAjusteAdmin(c);
   }
 
   // =================================================================
@@ -1710,10 +1714,169 @@
       <div class="aviso erro oculto" data-erro-tela role="alert"></div>
       ${conteudo}
       ${c ? `<details class="card mais-dados"><summary>Dados e linha do tempo</summary>${dadosCiclo(c)}<div style="height:14px"></div>${linhaTempo(c)}</details>` : ''}
+      ${cardAjusteAdmin(c)}
       <button class="btn btn-fantasma btn-bloco" data-voltar>Voltar sem registrar</button>
     </div>`;
     G.$('[data-voltar]', app).addEventListener('click', () => irPara(''));
+    ligarAjusteAdmin(c);
   }
+
+  // =================================================================
+  // AJUSTE DO ADMIN (08/12/2026): no celular Admin, modificar um lote depois da etapa,
+  // sem contar como erro e sem aparecer para os setores (sql/ajuste_admin.sql).
+  // =================================================================
+  function voltarDesc(c) {
+    if (!c || c.status === 'cancelada') return null;
+    if (c.expedicao_em) return `Desfaz a conferência da Expedição: o lote volta para "${c.recebido_em ? 'Aguardando embalagem' : 'Em esmaltação'}" e o que o Retrabalho já abateu volta para o saldo do dia.`;
+    if (c.status === 'aguardando_embalagem') return 'Desfaz o recebimento da Expedição: volta para "Em esmaltação".';
+    if (c.status === 'em_esmaltacao' && c.origem === 'externa') return 'Apaga o registro da etiqueta azul (o lote some).';
+    if (c.status === 'em_esmaltacao') return 'Desfaz o início da Esmaltação: volta para "Disponível para esmaltar".';
+    if (c.status === 'correcao_producao') return 'Desfaz a recusa da Esmaltação: volta para "Disponível" e a recusa não conta como erro.';
+    const evs = (c.eventos || []).filter((e) => e.acao === 'liberar_jateamento' || e.acao === 'corrigir');
+    const ult = evs.length ? evs[evs.length - 1].acao : null;
+    if (c.status === 'disponivel_esmaltacao' && c.jateamento_liberado_em && ult === 'liberar_jateamento') return 'Desfaz a liberação do jateamento: volta para "Aguardando jateamento".';
+    if ((c.status === 'aguardando_jateamento' || c.status === 'disponivel_esmaltacao') && !c.recusas) return 'Apaga o apontamento: o lote some e a gaiola fica vazia, como se nunca tivesse sido apontada.';
+    return null;
+  }
+
+  function cardAjusteAdmin(c) {
+    if (!ehAdmDisp() || !c || c.status === 'cancelada') return '';
+    const desc = voltarDesc(c);
+    return `<div class="card pilha adm-ajuste" data-adm-ajuste>
+      <div class="adm-ajuste-tit">Admin · corrigir este lote</div>
+      <p class="muted pequeno" style="margin:0">Não conta como erro e não aparece para os setores (fica só no registro do admin).</p>
+      <div class="adm-ajuste-bts">
+        <button type="button" class="btn" data-adm-dados>Modificar dados</button>
+        <button type="button" class="btn" data-adm-voltar ${desc ? '' : 'disabled title="Use Modificar dados"'}>Voltar etapa</button>
+        ${c.expedicao_em ? '<button type="button" class="btn" data-adm-recebido>Quantidade real</button>' : ''}
+      </div>
+    </div>`;
+  }
+
+  function ligarAjusteAdmin(c) {
+    const box = G.$('[data-adm-ajuste]', app);
+    if (!box) return;
+    const depois = (r) => {
+      if (r && r.apagado) { G.toast('Pronto: apontamento apagado.', 'ok', 4000); return irPara(''); }
+      irPara('ciclo=' + encodeURIComponent(c.id));
+    };
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('[data-adm-dados]')) return modalDadosAdmin(c, depois);
+      if (e.target.closest('[data-adm-voltar]')) return modalVoltarAdmin(c, depois);
+      if (e.target.closest('[data-adm-recebido]')) return modalRecebidoAdmin(c, depois);
+    });
+  }
+
+  function modalDadosAdmin(c, depois) {
+    const interna = c.origem !== 'externa';
+    const previsto = (c.quantidade || 0) - (c.excesso || 0);
+    const cp = (k, rot, v, extra = '') => `<label class="campo"><span>${rot}</span><input class="input" data-a="${k}" value="${G.esc(v == null ? '' : v)}" ${extra}></label>`;
+    G.modal({
+      titulo: 'Modificar dados · ' + G.loteCurto(c),
+      corpo: `<div class="pilha">
+        ${cp('cliente', 'Cliente', c.cliente, 'maxlength="120" autocapitalize="characters"')}
+        ${cp('peca', 'Cód. / Peça', c.codigo_peca, 'maxlength="60" autocapitalize="characters"')}
+        ${cp('qtd', c.expedicao_em ? 'Quantidade apontada' : 'Quantidade', previsto, 'inputmode="numeric" pattern="[0-9]*" maxlength="7"')}
+        ${interna ? cp('quem', 'Quem fez a gaiola', c.quem_fez, 'maxlength="60"') + cp('pre', 'Pré-inspeção aprovado por', c.pre_inspecao_por, 'maxlength="60"') : ''}
+        ${interna ? `<label class="campo"><span>Destino</span><select class="input" data-a="destino">
+            <option value="esmaltar" ${c.destino !== 'jatear' ? 'selected' : ''}>LIBERAR</option>
+            <option value="jatear" ${c.destino === 'jatear' ? 'selected' : ''}>JATEAR</option></select></label>` : ''}
+        ${c.expedicao_em ? `<p class="muted pequeno" style="margin:0">A Expedição já conferiu (chegaram ${G.fmtNum(c.recebido)}). Mudar a quantidade ou a peça refaz a conta da falta/sobra.</p>` : ''}
+      </div>`,
+      botoes: [
+        { texto: 'Cancelar' },
+        { texto: 'Salvar', classe: 'btn-primario', acao: async (m) => {
+          const v = (k) => { const el = G.$(`[data-a="${k}"]`, m.el); return el ? el.value.trim() : null; };
+          const qtd = v('qtd');
+          if (!/^[0-9]+$/.test(qtd || '') || Number(qtd) < 1) throw new Error('Quantidade precisa ser um número maior que zero.');
+          const r = await G.rpc('gaiola_admin_ajustar_dados', {
+            p_token: G.token(), p_ciclo: c.id, p_cliente: v('cliente'), p_codigo_peca: (v('peca') || '').toUpperCase(), p_quantidade: Number(qtd),
+            p_quem_fez: interna ? v('quem') : null, p_pre_inspecao_por: interna ? v('pre') : null, p_destino: interna ? v('destino') : null,
+          });
+          G.toast(r.nada ? 'Nada mudou.' : 'Lote corrigido (sem registrar erro).', 'ok');
+          if (!r.nada) depois(r);
+        } },
+      ],
+    });
+  }
+
+  function modalVoltarAdmin(c, depois) {
+    const desc = voltarDesc(c);
+    if (!desc) return G.toast('Esse lote já teve recusa e correção: use "Modificar dados".', 'erro', 5000);
+    G.modal({
+      titulo: 'Voltar etapa · ' + G.loteCurto(c),
+      corpo: `<p>${G.esc(desc)}</p><p class="muted pequeno">Não conta como erro e não aparece para os setores.</p>`,
+      botoes: [
+        { texto: 'Cancelar' },
+        { texto: 'Voltar etapa', classe: 'btn-perigo', acao: async () => {
+          const r = await G.rpc('gaiola_admin_voltar_etapa', { p_token: G.token(), p_ciclo: c.id });
+          if (!r.apagado) G.toast(`${r.resumo}.`, 'ok', 4000);
+          depois(r);
+        } },
+      ],
+    });
+  }
+
+  function modalRecebidoAdmin(c, depois) {
+    const previsto = (c.quantidade || 0) - (c.excesso || 0);
+    G.modal({
+      titulo: 'Quantidade real · ' + G.loteCurto(c),
+      corpo: `<div class="pilha">
+        <p class="muted" style="margin:0">Prevista: <strong>${G.fmtNum(previsto)}</strong> · a Expedição digitou <strong>${G.fmtNum(c.recebido)}</strong>.</p>
+        <label class="campo"><span>Quantidade real certa</span>
+          <input class="input input-grande num" data-a="rec" inputmode="numeric" pattern="[0-9]*" maxlength="7" value="${c.recebido == null ? '' : c.recebido}"></label>
+        <p class="muted pequeno" style="margin:0">Refaz a falta/sobra e o abatimento do Retrabalho do dia.</p>
+      </div>`,
+      botoes: [
+        { texto: 'Cancelar' },
+        { texto: 'Salvar', classe: 'btn-primario', acao: async (m) => {
+          const t = G.$('[data-a="rec"]', m.el).value.trim();
+          if (!/^[0-9]+$/.test(t)) throw new Error('Digite a quantidade real (número).');
+          const r = await G.rpc('gaiola_admin_ajustar_recebido', { p_token: G.token(), p_ciclo: c.id, p_recebido: Number(t) });
+          if (r.nada) { G.toast('Nada mudou.', 'ok'); return; }
+          G.toast(r.falta ? `Corrigido: falta ${G.fmtNum(r.falta)} (${G.fmtNum(r.falta_justificada)} já do retrabalho).` : r.excesso ? `Corrigido: ${G.fmtNum(r.excesso)} a mais.` : 'Corrigido: chegou certo.', 'ok', 5000);
+          depois(r);
+        } },
+      ],
+    });
+  }
+
+  // Início do celular Admin: achar um lote já concluído (a tag já pode estar em outro lote)
+  function cardBuscaLoteAdmin() {
+    return `<details class="card adm-busca" data-adm-busca>
+      <summary><strong>Procurar lote já concluído</strong> <span class="muted pequeno">— para corrigir</span></summary>
+      <div class="linha" style="margin-top:10px;flex-wrap:nowrap"><input class="input" data-adm-q placeholder="Peça, cliente ou nº da tag" autocapitalize="characters" autocomplete="off">
+        <button type="button" class="btn" data-adm-buscar>Buscar</button></div>
+      <div data-adm-res style="margin-top:8px"></div>
+    </details>`;
+  }
+  function ligarBuscaLoteAdmin() {
+    const box = G.$('[data-adm-busca]', app);
+    if (!box) return;
+    const res = G.$('[data-adm-res]', box), inp = G.$('[data-adm-q]', box);
+    const buscar = async () => {
+      const termo = inp.value.trim().replace(/[^0-9A-Za-zÀ-ú .\-/]/g, '').slice(0, 40);
+      res.innerHTML = '<span class="carregando"></span>';
+      try {
+        let q = G.sb.from('gaiola_ciclos').select('id, codigo, gaiola, numero, origem, cliente, codigo_peca, quantidade, status, data_apontamento')
+          .neq('status', 'cancelada').order('aberto_em', { ascending: false }).limit(25);
+        if (termo) {
+          const n = termo.replace(/[^0-9]/g, '');
+          const t = termo.replace(/[,()]/g, '');
+          q = q.or([`codigo_peca.ilike.*${t}*`, `cliente.ilike.*${t}*`].concat(n ? [`gaiola.eq.TAG-NFC-${Number(n)}`] : []).join(','));
+        }
+        const ls = await G.q(q);
+        res.innerHTML = ls.length ? ls.map((c) => `<button type="button" class="adm-lote" data-ciclo="${G.esc(c.id)}">
+            ${G.cabecalhoLote(c)}<span class="selo sem-ponto">${G.esc(G.statusInfo(c.status).nome)}</span></button>`).join('')
+          : '<p class="muted pequeno">Nenhum lote encontrado.</p>';
+      } catch (e) { res.innerHTML = `<p class="aviso erro">${G.esc(e.message)}</p>`; }
+    };
+    box.addEventListener('toggle', () => { if (box.open && !res.innerHTML) buscar(); });
+    G.$('[data-adm-buscar]', box).addEventListener('click', buscar);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') buscar(); });
+    res.addEventListener('click', (e) => { const b = e.target.closest('[data-ciclo]'); if (b) irPara('ciclo=' + encodeURIComponent(b.dataset.ciclo)); });
+  }
+
   function mostrarErro(msg) {
     const box = G.$('[data-erro-tela]', app);
     if (!box) return G.toast(msg, 'erro', 6000);
