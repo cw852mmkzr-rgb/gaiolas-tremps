@@ -774,7 +774,7 @@
   //   27 (Total Esmaltação) são calculados. Os apontamentos formam o saldo do dia, que o banco usa
   //   para abater a falta dos lotes na Expedição (sql/retrabalho_saldo.sql).
   // =================================================================
-  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '' };
+  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '', editar: sessionStorage.getItem('gaiola_ret_editar') === '1' };
   const normPeca = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const chaveExtras = () => 'gaiola_ret_codigos_' + G.hojeSP();   // códigos adicionados à mão hoje
   const extrasRet = () => { try { return JSON.parse(localStorage.getItem(chaveExtras()) || '[]'); } catch (_) { return []; } };
@@ -795,8 +795,9 @@
         </div>
         <div class="foc-p-rodape">${G.esc(FOC044.rodape)}</div>
       </div>
-      <p class="muted pequeno foc-p-dica">Toque na casa do código e do defeito para somar 1 peça. Segure a casa para lançar várias de uma vez.</p>
+      <p class="muted pequeno foc-p-dica" data-ret-dica></p>
       <div class="foc-p-acoes">
+        <button class="btn" type="button" data-ret-editar></button>
         <button class="btn" type="button" data-ret-desfazer disabled>Desfazer o último toque</button>
         <button class="btn" type="button" data-ret-imprimir>Imprimir / PDF</button>
       </div>
@@ -816,6 +817,11 @@
     G.$('[data-ret-usar]', box).addEventListener('click', usar);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') usar(); });
     G.$('[data-ret-desfazer]', box).addEventListener('click', desfazerUltimo);
+    G.$('[data-ret-editar]', box).addEventListener('click', () => {
+      R.editar = !R.editar;
+      sessionStorage.setItem('gaiola_ret_editar', R.editar ? '1' : '');
+      desenharRet(true);
+    });
     G.$('[data-ret-imprimir]', box).addEventListener('click', imprimirFoc044);
     ligarCasasRet(G.$('[data-ret-tab]', box));
     carregarCadastros().catch(() => {});   // datalist de peças (dl-pec)
@@ -884,10 +890,14 @@
   function tabelaFoc(ls, interativa) {
     const n = (v) => (v ? G.fmtNum(v) : '');
     const vazias = Math.max(0, FOC044.linhasMinimas - ls.length);
-    const casa = (l, d) => interativa
-      ? `<td class="casa"><button type="button" class="foc-casa" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${G.esc(l.codigo)} · ${G.esc(d.nome)}">${n(l.def.get(d.id))}</button></td>`
-      : `<td class="casa">${n(l.def.get(d.id))}</td>`;
-    return `<table class="foc-tabela ${interativa ? 'interativa' : ''}">
+    const casa = (l, d) => {
+      if (!interativa) return `<td class="casa">${n(l.def.get(d.id))}</td>`;
+      const v = l.def.get(d.id) || 0, rot = `${G.esc(l.codigo)} · ${G.esc(d.nome)}`;
+      return R.editar
+        ? `<td class="casa"><input class="foc-inp" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${v || ''}" data-orig="${v}" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${rot}"></td>`
+        : `<td class="casa"><button type="button" class="foc-casa" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${rot}">${n(v)}</button></td>`;
+    };
+    return `<table class="foc-tabela ${interativa ? 'interativa' : ''} ${interativa && R.editar ? 'editando' : ''}">
       <thead>
         <tr><th class="foc-logo-cel fixa">${G.LOGO_TREMPS}</th>${R.defeitos.map((d) => `<th class="foc-nome">${G.esc(d.nome)}</th>`).join('')}
           <th class="foc-nome">Total de Rejeição</th><th class="foc-nome">Total Esmaltação</th></tr>
@@ -901,13 +911,19 @@
     </table>`;
   }
 
-  function desenharRet() {
+  function desenharRet(forcar) {
     const box = G.$('[data-ret-apontar]', app);
     if (!box) return;
     const ls = linhasPlanilhaRet();
     const alvo = G.$('[data-ret-tab]', box);
+    const digitando = document.activeElement && document.activeElement.classList.contains('foc-inp') && alvo.contains(document.activeElement);
     const html = R.defeitos.length ? tabelaFoc(ls, true) : '<div class="vazio">Nenhum defeito cadastrado. Peça ao Admin (Cadastros › Defeitos).</div>';
-    if (alvo._html !== html) { const x = alvo.scrollLeft; alvo.innerHTML = html; alvo._html = html; alvo.scrollLeft = x; }
+    if ((forcar || !digitando) && alvo._html !== html) { const x = alvo.scrollLeft; alvo.innerHTML = html; alvo._html = html; alvo.scrollLeft = x; }
+    G.$('[data-ret-editar]', box).textContent = R.editar ? '✓ Terminar edição' : '✏ Editar números';
+    G.$('[data-ret-editar]', box).classList.toggle('btn-primario', R.editar);
+    G.$('[data-ret-dica]', box).textContent = R.editar
+      ? 'Modo edição: digite o total certo de cada casa (para mais ou para menos) e aperte Enter ou mude de casa. Casa vazia = 0.'
+      : 'Toque na casa do código e do defeito para somar 1 peça. Segure a casa para corrigir o total (subir ou baixar).';
     const bd = G.$('[data-ret-desfazer]', box);
     const ult = R.ultimos[R.ultimos.length - 1];
     bd.disabled = !ult;
@@ -916,7 +932,7 @@
     G.$('[data-ret-saldo]', box).textContent = ab || sal ? `Hoje: ${G.fmtNum(ab)} peça(s) já abatida(s) da falta de lotes · saldo ${G.fmtNum(sal)} ainda sem lote.` : '';
   }
 
-  // Toque na casa = +1; segurar 0,55 s = lançar várias
+  // Toque na casa = +1; segurar 0,55 s = corrigir o total. No modo edição, as casas são campos.
   function ligarCasasRet(tab) {
     let timer = null, longo = false;
     tab.addEventListener('pointerdown', (e) => {
@@ -924,7 +940,7 @@
       if (!b) return;
       longo = false;
       clearTimeout(timer);
-      timer = setTimeout(() => { longo = true; G.vibrar(40); pedirQuantidadeRet(Number(b.dataset.def), b.dataset.cod); }, 550);
+      timer = setTimeout(() => { longo = true; G.vibrar(40); editarCasaRet(Number(b.dataset.def), b.dataset.cod); }, 550);
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tab.addEventListener(ev, () => clearTimeout(timer)));
     tab.addEventListener('scroll', () => clearTimeout(timer), { passive: true });
@@ -935,25 +951,74 @@
       if (longo) { longo = false; return; }
       apontarRet(Number(b.dataset.def), 1, b.dataset.cod, b);
     });
+    // modo edição: digitar o total da casa
+    tab.addEventListener('keydown', (e) => {
+      const i = e.target.closest('.foc-inp');
+      if (i && e.key === 'Enter') { e.preventDefault(); i.blur(); }
+    });
+    tab.addEventListener('focusin', (e) => { const i = e.target.closest('.foc-inp'); if (i) i.select(); });
+    tab.addEventListener('change', (e) => {
+      const i = e.target.closest('.foc-inp');
+      if (!i) return;
+      const txt = i.value.trim();
+      if (txt !== '' && !/^[0-9]+$/.test(txt)) { G.toast('Digite só números.', 'erro'); i.value = Number(i.dataset.orig) || ''; return; }
+      const novo = txt === '' ? 0 : Number(txt);
+      if (novo === Number(i.dataset.orig)) return;
+      ajustarRet(Number(i.dataset.def), i.dataset.cod, novo, i);
+    });
   }
 
-  function pedirQuantidadeRet(defId, cod) {
+  // Segurar a casa: corrige o total de hoje daquela casa (subir ou baixar)
+  function editarCasaRet(defId, cod) {
     const d = R.defeitos.find((x) => x.id === defId);
     if (!d || !cod) return;
-    G.modal({
+    const atual = R.apont.filter((a) => a.defeito_id === defId && normPeca(a.codigo_peca) === normPeca(cod)).reduce((t, a) => t + a.quantidade, 0);
+    const m = G.modal({
       titulo: `${d.codigo} · ${d.nome}`,
-      corpo: `<p class="muted" style="margin-bottom:8px">Código <strong>${G.esc(cod)}</strong>. Quantas peças com este defeito?</p>
-        <input class="input input-grande num" data-qtd-ret inputmode="numeric" pattern="[0-9]*" placeholder="Ex.: 10">`,
+      corpo: `<p class="muted" style="margin-bottom:8px">Código <strong>${G.esc(cod)}</strong>. Hoje estão apontadas <strong>${G.fmtNum(atual)}</strong>. Qual o total certo?</p>
+        <div class="foc-stepper"><button class="btn" type="button" data-passo="-1" aria-label="Menos 1">−</button>
+          <input class="input input-grande num" data-qtd-ret inputmode="numeric" pattern="[0-9]*" value="${atual}">
+          <button class="btn" type="button" data-passo="1" aria-label="Mais 1">+</button></div>`,
       botoes: [
         { texto: 'Cancelar' },
-        { texto: 'Lançar', classe: 'btn-primario', acao: async (m) => {
-          const q = Number(G.$('[data-qtd-ret]', m.el).value);
-          if (!(q >= 1 && Number.isInteger(q))) throw new Error('Digite um número inteiro maior que zero.');
-          await apontarRet(defId, q, cod);
+        { texto: 'Salvar', classe: 'btn-primario', acao: async (mm) => {
+          const v = G.$('[data-qtd-ret]', mm.el).value.trim();
+          if (!/^[0-9]+$/.test(v)) throw new Error('Digite um número inteiro (0 ou mais).');
+          if (Number(v) !== atual) await ajustarRet(defId, cod, Number(v));
         } },
       ],
     });
-    setTimeout(() => { const i = document.querySelector('[data-qtd-ret]'); if (i) i.focus(); }, 100);
+    const inp = document.querySelector('[data-qtd-ret]');
+    const caixa = inp && inp.closest('.foc-stepper');
+    if (caixa) caixa.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-passo]');
+      if (p) inp.value = Math.max(0, (Number(inp.value) || 0) + Number(p.dataset.passo));
+    });
+    setTimeout(() => { if (inp) { inp.focus(); inp.select(); } }, 100);
+    return m;
+  }
+
+  async function ajustarRet(defId, cod, total, inp) {
+    const d = R.defeitos.find((x) => x.id === defId);
+    if (!d) return;
+    if (inp) inp.classList.add('enviando');
+    try {
+      const r = await G.rpc('gaiola_retrabalho_ajustar', { p_token: G.token(), p_codigo_peca: cod, p_defeito_id: defId, p_total: total });
+      G.vibrar(25);
+      R.ultimos = [];   // os toques anteriores mudaram: o "desfazer" recomeça daqui
+      R.ultimaLinha = normPeca(cod);
+      G.toast(`${d.nome} (${cod}): ${G.fmtNum(r.antes)} → ${G.fmtNum(r.total)}.`, 'ok');
+      if (r.abatido) G.toast(`${G.fmtNum(r.abatido)} peça(s) abatida(s) da falta de um lote.`, 'ok', 4000);
+      if (inp) inp.dataset.orig = String(r.total);
+      await carregarRet();
+    } catch (e) {
+      G.vibrar([80, 60, 80]);
+      G.toast(e.message === G.SEM_REDE ? 'Sem conexão — nada foi registrado' : e.message, 'erro', 6000);
+      if (inp) inp.value = Number(inp.dataset.orig) || '';
+      if (!inp) throw e;
+    } finally {
+      if (inp) inp.classList.remove('enviando');
+    }
   }
 
   async function apontarRet(defId, qtd, cod, btn) {

@@ -226,6 +226,15 @@
     .foc-casa:hover { background: #f3edff; }
     .foc-casa:active { background: var(--setor-claro); transform: scale(.94); }
     .foc-casa.enviando { opacity: .5; }
+    /* modo "Editar números": cada casa vira um campo para digitar o total */
+    .foc-inp { display: block; width: 100%; height: 40px; border: 0; margin: 0; padding: 0; text-align: center; background: #fffbe6; font: inherit; font-size: 1rem; font-weight: 800;
+      font-variant-numeric: tabular-nums; color: #000; border-radius: 0; -moz-appearance: textfield; }
+    .foc-inp:focus { outline: 3px solid var(--setor); outline-offset: -3px; background: #fff; }
+    .foc-inp.enviando { opacity: .5; }
+    .foc-tabela.editando { box-shadow: 0 0 0 3px #f5c400; }
+    .foc-stepper { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: stretch; }
+    .foc-stepper .btn { font-size: 1.6rem; font-weight: 800; padding: 0; min-height: 56px; }
+    .foc-stepper .input { text-align: center; }
     .foc-p-add { display: flex; gap: 8px; margin-top: 10px; max-width: 520px; }
     .foc-p-rodape { margin-top: 8px; font-size: .7rem; color: #222; }
     .foc-p-dica { margin: 8px 0 0; }
