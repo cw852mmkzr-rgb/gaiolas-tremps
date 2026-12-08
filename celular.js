@@ -21,7 +21,7 @@
   const FOC044 = {
     titulo: 'RELATÓRIO DE INSPEÇÃO FINAL',
     rodape: 'FOC044 - REV 03 – 19/05/2025 (Armazenamento: SGQ; Proteção: Pasta; Recuperação: Por Data; Tempo de Retenção: 3 Meses; Disposição: Destruir)',
-    linhasMinimas: 12,   // linhas em branco para completar a folha impressa
+    linhasMinimas: 14,   // linhas da folha (as que sobram ficam em branco, como no papel)
   };
   const RECUSAVEIS = [
     ['cliente', 'Cliente'], ['codigo_peca', 'Cód. / Peça'], ['quantidade', 'Quantidade'],
@@ -767,43 +767,57 @@
   }
 
   // =================================================================
-  // RETRABALHO — apontar defeitos em tempo real (07/12/2026, PROMPT_retrabalho_saldo_diario_v2)
-  //   Escolhe o código da peça (fica fixo) e toca no defeito do quadro FOC044: cada toque = +1.
-  //   Toque longo = lançar várias. Os apontamentos formam o saldo do dia, que o banco usa para
-  //   abater a falta dos lotes na Expedição (sql/retrabalho_saldo.sql). Embaixo, a planilha do
-  //   dia no formato do papel FOC044, ao vivo; Imprimir / PDF no layout do papel.
+  // RETRABALHO — apontar defeitos em tempo real na própria folha FOC044 (07–08/12/2026)
+  //   A tela é a folha do papel "RELATÓRIO DE INSPEÇÃO FINAL": cabeçalho com o logo, o nome
+  //   dos defeitos e os números (16, 17 … 26, 27), uma linha por código de peça. Tocar na casa
+  //   (código × defeito) soma +1 peça; segurar a casa lança várias. 26 (Total de Rejeição) e
+  //   27 (Total Esmaltação) são calculados. Os apontamentos formam o saldo do dia, que o banco usa
+  //   para abater a falta dos lotes na Expedição (sql/retrabalho_saldo.sql).
   // =================================================================
-  const R = { defeitos: [], apont: [], lotes: [], peca: localStorage.getItem('gaiola_ret_peca') || '', ultimos: [], timer: null, canal: null };
+  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '' };
   const normPeca = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const chaveExtras = () => 'gaiola_ret_codigos_' + G.hojeSP();   // códigos adicionados à mão hoje
+  const extrasRet = () => { try { return JSON.parse(localStorage.getItem(chaveExtras()) || '[]'); } catch (_) { return []; } };
 
   function telaRetrabalho() {
     const box = G.$('[data-ret-apontar]', app);
     if (!box) return;
     box.innerHTML = `
-      <div class="card pilha ret-peca-card">
-        <div class="titulo-secao" style="margin:0">Código da peça</div>
-        <div class="ret-peca-sel" data-ret-sel></div>
-        <div class="ret-chips" data-ret-chips></div>
-        <div class="linha" style="flex-wrap:nowrap">
-          <input class="input" data-ret-cod list="dl-pec" placeholder="Digitar ou buscar o código" autocomplete="off" autocapitalize="characters">
-          <button class="btn" type="button" data-ret-usar>Usar</button>
+      <div class="foc-painel">
+        <div class="foc-p-cab">
+          <div class="foc-p-tit">${G.esc(FOC044.titulo)}</div>
+          <div class="foc-p-data">Data: <b>${G.fmtData(G.hojeSP())}</b></div>
         </div>
+        <div class="foc-p-wrap" data-ret-tab><div class="vazio"><span class="carregando"></span></div></div>
+        <div class="foc-p-add">
+          <input class="input" data-ret-cod list="dl-pec" placeholder="Adicionar um código na folha" autocomplete="off" autocapitalize="characters">
+          <button class="btn" type="button" data-ret-usar>+ Código</button>
+        </div>
+        <div class="foc-p-rodape">${G.esc(FOC044.rodape)}</div>
       </div>
-      <div class="ret-grade" data-ret-grade><div class="vazio"><span class="carregando"></span></div></div>
-      <button class="btn btn-bloco ret-desfazer" type="button" data-ret-desfazer disabled>Desfazer o último toque</button>
-      <div class="titulo-secao ret-plan-tit"><span>Planilha do dia — FOC044</span>
-        <button class="btn btn-pequeno" type="button" data-ret-imprimir>Imprimir / PDF</button></div>
-      <div class="ret-plan-wrap" data-ret-planilha></div>`;
+      <p class="muted pequeno foc-p-dica">Toque na casa do código e do defeito para somar 1 peça. Segure a casa para lançar várias de uma vez.</p>
+      <div class="foc-p-acoes">
+        <button class="btn" type="button" data-ret-desfazer disabled>Desfazer o último toque</button>
+        <button class="btn" type="button" data-ret-imprimir>Imprimir / PDF</button>
+      </div>
+      <div class="foc-p-saldo muted pequeno" data-ret-saldo></div>`;
     G.$$('[data-ret-aba]', app).forEach((b) => b.addEventListener('click', () => mostrarAbaRet(b.dataset.retAba)));
     mostrarAbaRet(sessionStorage.getItem('gaiola_ret_aba') || 'apontar');
     const inp = G.$('[data-ret-cod]', box);
-    const usar = () => { const v = inp.value.trim().toUpperCase(); if (!v) return; escolherPeca(v); inp.value = ''; };
+    const usar = () => {
+      const v = inp.value.trim().toUpperCase();
+      if (!v) return;
+      const ex = extrasRet();
+      if (!ex.some((c) => normPeca(c) === normPeca(v))) { ex.push(v); localStorage.setItem(chaveExtras(), JSON.stringify(ex)); }
+      R.ultimaLinha = normPeca(v);
+      inp.value = '';
+      desenharRet();
+    };
     G.$('[data-ret-usar]', box).addEventListener('click', usar);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') usar(); });
-    G.$('[data-ret-chips]', box).addEventListener('click', (e) => { const c = e.target.closest('[data-peca]'); if (c) escolherPeca(c.dataset.peca); });
     G.$('[data-ret-desfazer]', box).addEventListener('click', desfazerUltimo);
     G.$('[data-ret-imprimir]', box).addEventListener('click', imprimirFoc044);
-    ligarGradeRet(G.$('[data-ret-grade]', box));
+    ligarCasasRet(G.$('[data-ret-tab]', box));
     carregarCadastros().catch(() => {});   // datalist de peças (dl-pec)
     carregarRet();
     if (!R.canal) {
@@ -819,6 +833,7 @@
     const ap = G.$('[data-ret-apontar]', app), li = G.$('[data-painel-lista]', app);
     if (ap) ap.classList.toggle('oculto', aba !== 'apontar');
     if (li) li.classList.toggle('oculto', aba !== 'faltas');
+    document.body.classList.toggle('ret-folha', aba === 'apontar');   // a folha usa a largura toda
   }
   function agendarRet() { clearTimeout(R.timer); R.timer = setTimeout(() => { if (G.$('[data-ret-apontar]', app)) carregarRet(); }, 400); }
 
@@ -833,106 +848,124 @@
       ]);
       R.defeitos = defs; R.apont = apont; R.lotes = lotes;
     } catch (e) {
-      const g = G.$('[data-ret-grade]', app);
-      if (g && !R.defeitos.length) g.innerHTML = `<div class="aviso erro">${G.esc(e.message === G.SEM_REDE ? 'Sem conexão — não consegui carregar o quadro de defeitos.' : e.message)}</div>`;
+      const t = G.$('[data-ret-tab]', app);
+      if (t && !R.defeitos.length) t.innerHTML = `<div class="aviso erro">${G.esc(e.message === G.SEM_REDE ? 'Sem conexão — não consegui carregar a folha.' : e.message)}</div>`;
       return;
     }
     desenharRet();
   }
 
-  function escolherPeca(cod) {
-    R.peca = String(cod || '').toUpperCase();
-    localStorage.setItem('gaiola_ret_peca', R.peca);
-    desenharRet();
+  // Linhas da folha: códigos em esmaltação agora / que iniciaram hoje, os que já têm apontamento
+  // hoje e os adicionados à mão. Cada linha soma os defeitos (26) e a esmaltação de hoje (27).
+  function linhasPlanilhaRet() {
+    const hoje = G.hojeSP();
+    const m = new Map();
+    const linha = (cod) => {
+      const k = normPeca(cod);
+      if (!k) return null;
+      if (!m.has(k)) m.set(k, { codigo: cod, def: new Map(), rejeicao: 0, esmaltacao: 0, abatido: 0, saldo: 0 });
+      return m.get(k);
+    };
+    R.lotes.forEach((c) => linha(c.codigo_peca));
+    extrasRet().forEach((c) => linha(c));
+    R.apont.forEach((a) => {
+      const l = linha(a.codigo_peca);
+      l.def.set(a.defeito_id, (l.def.get(a.defeito_id) || 0) + a.quantidade);
+      l.rejeicao += a.quantidade;
+      l.abatido += a.consumido || 0;
+      l.saldo += a.quantidade - (a.consumido || 0);
+    });
+    R.lotes.filter((c) => c.esmaltacao_em && new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(c.esmaltacao_em)) === hoje)
+      .forEach((c) => { linha(c.codigo_peca).esmaltacao += c.quantidade || 0; });
+    return [...m.values()].sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
   }
 
-  // Quantas peças de cada defeito já apontei hoje neste código
-  const contagemRet = (cod) => {
-    const n = normPeca(cod), m = new Map();
-    R.apont.filter((a) => normPeca(a.codigo_peca) === n).forEach((a) => m.set(a.defeito_id, (m.get(a.defeito_id) || 0) + a.quantidade));
-    return m;
-  };
+  // Tabela no formato do papel. interativa = casas tocáveis (tela); senão, para imprimir.
+  function tabelaFoc(ls, interativa) {
+    const n = (v) => (v ? G.fmtNum(v) : '');
+    const vazias = Math.max(0, FOC044.linhasMinimas - ls.length);
+    const casa = (l, d) => interativa
+      ? `<td class="casa"><button type="button" class="foc-casa" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${G.esc(l.codigo)} · ${G.esc(d.nome)}">${n(l.def.get(d.id))}</button></td>`
+      : `<td class="casa">${n(l.def.get(d.id))}</td>`;
+    return `<table class="foc-tabela ${interativa ? 'interativa' : ''}">
+      <thead>
+        <tr><th class="foc-logo-cel fixa">${G.LOGO_TREMPS}</th>${R.defeitos.map((d) => `<th class="foc-nome">${G.esc(d.nome)}</th>`).join('')}
+          <th class="foc-nome">Total de Rejeição</th><th class="foc-nome">Total Esmaltação</th></tr>
+        <tr class="foc-nums"><th class="fixa">Código</th>${R.defeitos.map((d) => `<th>${d.codigo}</th>`).join('')}<th>26</th><th>27</th></tr>
+      </thead>
+      <tbody>${ls.map((l) => `<tr class="${interativa && normPeca(l.codigo) === R.ultimaLinha ? 'atual' : ''}">
+          <td class="foc-cod fixa">${G.esc(l.codigo)}</td>${R.defeitos.map((d) => casa(l, d)).join('')}
+          <td class="foc-tot">${n(l.rejeicao)}</td><td class="foc-tot">${n(l.esmaltacao)}</td></tr>`).join('')}
+        ${Array.from({ length: vazias }, () => `<tr class="vazia"><td class="foc-cod fixa">&nbsp;</td>${R.defeitos.map(() => '<td class="casa"></td>').join('')}<td class="foc-tot"></td><td class="foc-tot"></td></tr>`).join('')}
+      </tbody>
+    </table>`;
+  }
 
   function desenharRet() {
     const box = G.$('[data-ret-apontar]', app);
     if (!box) return;
-    // código escolhido
-    G.$('[data-ret-sel]', box).innerHTML = R.peca
-      ? `<span class="muted pequeno">Apontando na peça</span><strong>${G.esc(R.peca)}</strong>`
-      : '<span class="aviso atencao" style="display:block">Escolha o código da peça abaixo antes de tocar nos defeitos.</span>';
-    // botões com os códigos em esmaltação agora e os que iniciaram hoje
-    const vistos = new Map();
-    R.lotes.slice().sort((a, b) => String(b.esmaltacao_em || '').localeCompare(String(a.esmaltacao_em || '')))
-      .forEach((l) => { const k = normPeca(l.codigo_peca); if (k && !vistos.has(k)) vistos.set(k, l); });
-    const chips = [...vistos.values()].map((l) => `<button type="button" class="ret-chip ${normPeca(l.codigo_peca) === normPeca(R.peca) ? 'ativo' : ''}" data-peca="${G.esc(l.codigo_peca)}">
-        <b>${G.esc(l.codigo_peca)}</b><small>${G.esc(l.cliente || '')}</small></button>`).join('');
-    const cb = G.$('[data-ret-chips]', box);
-    const htmlChips = chips || '<span class="muted pequeno">Nenhum lote em esmaltação agora. Digite o código abaixo.</span>';
-    if (cb._html !== htmlChips) { cb.innerHTML = htmlChips; cb._html = htmlChips; }
-    // grade de defeitos (um botão grande por defeito, na ordem do papel)
-    const cont = contagemRet(R.peca);
-    const grade = G.$('[data-ret-grade]', box);
-    const htmlGrade = R.defeitos.map((d) => `<button type="button" class="ret-def" data-def="${d.id}" ${R.peca ? '' : 'disabled'}>
-        <span class="ret-def-n">${d.codigo}</span><span class="ret-def-nome">${G.esc(d.nome)}</span><b class="ret-def-c">${G.fmtNum(cont.get(d.id) || 0)}</b></button>`).join('')
-      || '<div class="vazio">Nenhum defeito cadastrado. Peça ao Admin (Cadastros › Defeitos).</div>';
-    if (grade._html !== htmlGrade) { grade.innerHTML = htmlGrade; grade._html = htmlGrade; }
+    const ls = linhasPlanilhaRet();
+    const alvo = G.$('[data-ret-tab]', box);
+    const html = R.defeitos.length ? tabelaFoc(ls, true) : '<div class="vazio">Nenhum defeito cadastrado. Peça ao Admin (Cadastros › Defeitos).</div>';
+    if (alvo._html !== html) { const x = alvo.scrollLeft; alvo.innerHTML = html; alvo._html = html; alvo.scrollLeft = x; }
     const bd = G.$('[data-ret-desfazer]', box);
     const ult = R.ultimos[R.ultimos.length - 1];
     bd.disabled = !ult;
     bd.textContent = ult ? `Desfazer o último: +${G.fmtNum(ult.quantidade)} ${ult.defeito} (${ult.codigo_peca})` : 'Desfazer o último toque';
-    desenharPlanilhaRet();
+    const ab = ls.reduce((t, l) => t + l.abatido, 0), sal = ls.reduce((t, l) => t + l.saldo, 0);
+    G.$('[data-ret-saldo]', box).textContent = ab || sal ? `Hoje: ${G.fmtNum(ab)} peça(s) já abatida(s) da falta de lotes · saldo ${G.fmtNum(sal)} ainda sem lote.` : '';
   }
 
-  // Toque = +1; toque longo (0,55 s) = lançar várias de uma vez
-  function ligarGradeRet(grade) {
+  // Toque na casa = +1; segurar 0,55 s = lançar várias
+  function ligarCasasRet(tab) {
     let timer = null, longo = false;
-    grade.addEventListener('pointerdown', (e) => {
-      const b = e.target.closest('[data-def]');
-      if (!b || b.disabled) return;
+    tab.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('.foc-casa');
+      if (!b) return;
       longo = false;
       clearTimeout(timer);
-      timer = setTimeout(() => { longo = true; G.vibrar(40); pedirQuantidadeRet(Number(b.dataset.def)); }, 550);
+      timer = setTimeout(() => { longo = true; G.vibrar(40); pedirQuantidadeRet(Number(b.dataset.def), b.dataset.cod); }, 550);
     });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => grade.addEventListener(ev, () => clearTimeout(timer)));
-    grade.addEventListener('contextmenu', (e) => e.preventDefault());
-    grade.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-def]');
-      if (!b || b.disabled) return;
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tab.addEventListener(ev, () => clearTimeout(timer)));
+    tab.addEventListener('scroll', () => clearTimeout(timer), { passive: true });
+    tab.addEventListener('contextmenu', (e) => { if (e.target.closest('.foc-casa')) e.preventDefault(); });
+    tab.addEventListener('click', (e) => {
+      const b = e.target.closest('.foc-casa');
+      if (!b) return;
       if (longo) { longo = false; return; }
-      apontarRet(Number(b.dataset.def), 1, b);
+      apontarRet(Number(b.dataset.def), 1, b.dataset.cod, b);
     });
   }
 
-  function pedirQuantidadeRet(defId) {
+  function pedirQuantidadeRet(defId, cod) {
     const d = R.defeitos.find((x) => x.id === defId);
-    if (!d || !R.peca) return;
+    if (!d || !cod) return;
     G.modal({
       titulo: `${d.codigo} · ${d.nome}`,
-      corpo: `<p class="muted" style="margin-bottom:8px">Peça <strong>${G.esc(R.peca)}</strong>. Quantas peças com este defeito?</p>
+      corpo: `<p class="muted" style="margin-bottom:8px">Código <strong>${G.esc(cod)}</strong>. Quantas peças com este defeito?</p>
         <input class="input input-grande num" data-qtd-ret inputmode="numeric" pattern="[0-9]*" placeholder="Ex.: 10">`,
       botoes: [
         { texto: 'Cancelar' },
         { texto: 'Lançar', classe: 'btn-primario', acao: async (m) => {
           const q = Number(G.$('[data-qtd-ret]', m.el).value);
           if (!(q >= 1 && Number.isInteger(q))) throw new Error('Digite um número inteiro maior que zero.');
-          await apontarRet(defId, q);
+          await apontarRet(defId, q, cod);
         } },
       ],
     });
     setTimeout(() => { const i = document.querySelector('[data-qtd-ret]'); if (i) i.focus(); }, 100);
   }
 
-  async function apontarRet(defId, qtd, btn) {
+  async function apontarRet(defId, qtd, cod, btn) {
     const d = R.defeitos.find((x) => x.id === defId);
-    if (!d) return;
-    if (!R.peca) { G.toast('Escolha o código da peça primeiro.', 'erro'); return; }
+    if (!d || !cod) return;
     if (btn) btn.classList.add('enviando');
     try {
-      const r = await G.rpc('gaiola_retrabalho_apontar', { p_token: G.token(), p_codigo_peca: R.peca, p_defeito_id: d.id, p_quantidade: qtd });
+      const r = await G.rpc('gaiola_retrabalho_apontar', { p_token: G.token(), p_codigo_peca: cod, p_defeito_id: d.id, p_quantidade: qtd });
       G.vibrar(25);
       R.apont.push({ id: r.id, codigo_peca: r.codigo_peca, defeito_id: d.id, quantidade: qtd, consumido: 0, criado_em: new Date().toISOString() });
       R.ultimos.push({ id: r.id, quantidade: qtd, defeito: `${d.codigo} · ${d.nome}`, codigo_peca: r.codigo_peca });
-      if (r.codigo_peca && r.codigo_peca !== R.peca) escolherPeca(r.codigo_peca);   // padronizado pelo cadastro
+      R.ultimaLinha = normPeca(r.codigo_peca);
       desenharRet();
       if (r.abatido) { G.toast(`${G.fmtNum(r.abatido)} peça(s) abatida(s) da falta de um lote.`, 'ok', 4000); agendarRet(); }
     } catch (e) {
@@ -962,67 +995,15 @@
     desenharRet();
   }
 
-  // Linhas da planilha: um código por linha; colunas = defeitos + 26 Total de Rejeição + 27 Total Esmaltação
-  function linhasPlanilhaRet() {
-    const hoje = G.hojeSP();
-    const m = new Map();
-    const linha = (cod) => {
-      const k = normPeca(cod);
-      if (!m.has(k)) m.set(k, { codigo: cod, def: new Map(), rejeicao: 0, esmaltacao: 0, abatido: 0, saldo: 0 });
-      return m.get(k);
-    };
-    R.apont.forEach((a) => {
-      const l = linha(a.codigo_peca);
-      l.def.set(a.defeito_id, (l.def.get(a.defeito_id) || 0) + a.quantidade);
-      l.rejeicao += a.quantidade;
-      l.abatido += a.consumido || 0;
-      l.saldo += a.quantidade - (a.consumido || 0);
-    });
-    R.lotes.filter((c) => c.esmaltacao_em && new Intl.DateTimeFormat('en-CA', { timeZone: G.TZ }).format(new Date(c.esmaltacao_em)) === hoje)
-      .forEach((c) => { linha(c.codigo_peca).esmaltacao += c.quantidade || 0; });
-    return [...m.values()].sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
-  }
-
-  function desenharPlanilhaRet() {
-    const alvo = G.$('[data-ret-planilha]', app);
-    if (!alvo) return;
-    const ls = linhasPlanilhaRet();
-    const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1).replace('.', ',')}%` : '—');
-    const n = (v) => (v ? G.fmtNum(v) : '');
-    const tot = ls.reduce((t, l) => ({ rej: t.rej + l.rejeicao, esm: t.esm + l.esmaltacao, ab: t.ab + l.abatido, sal: t.sal + l.saldo }), { rej: 0, esm: 0, ab: 0, sal: 0 });
-    const html = ls.length ? `<table class="ret-plan">
-        <thead><tr><th class="fixa">Código da peça</th>${R.defeitos.map((d) => `<th><span>${d.codigo}</span>${G.esc(d.nome)}</th>`).join('')}
-          <th class="soma"><span>26</span>Total de Rejeição</th><th class="soma"><span>27</span>Total Esmaltação</th>
-          <th class="extra">% Rejeição</th><th class="extra">Já abatido</th><th class="extra">Saldo</th></tr></thead>
-        <tbody>${ls.map((l) => `<tr class="${normPeca(l.codigo) === normPeca(R.peca) ? 'atual' : ''}"><td class="fixa">${G.esc(l.codigo)}</td>
-          ${R.defeitos.map((d) => `<td>${n(l.def.get(d.id))}</td>`).join('')}
-          <td class="soma">${n(l.rejeicao)}</td><td class="soma">${n(l.esmaltacao)}</td>
-          <td class="extra">${pct(l.rejeicao, l.esmaltacao)}</td><td class="extra">${n(l.abatido)}</td><td class="extra">${n(l.saldo)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td class="fixa">Total</td>${R.defeitos.map((d) => `<td>${n(ls.reduce((s, l) => s + (l.def.get(d.id) || 0), 0))}</td>`).join('')}
-          <td class="soma">${n(tot.rej)}</td><td class="soma">${n(tot.esm)}</td><td class="extra">${pct(tot.rej, tot.esm)}</td><td class="extra">${n(tot.ab)}</td><td class="extra">${n(tot.sal)}</td></tr></tfoot>
-      </table>` : '<div class="lista-vazia">Nenhum defeito apontado hoje ainda.</div>';
-    if (alvo._html !== html) { alvo.innerHTML = html; alvo._html = html; }
-  }
-
   // PDF no layout do papel FOC044 (A4 deitado). Configuração em FOC044, no topo do arquivo.
   function imprimirFoc044() {
-    const ls = linhasPlanilhaRet();
-    const n = (v) => (v ? G.fmtNum(v) : '');
+    const ls = linhasPlanilhaRet().filter((l) => l.rejeicao || l.esmaltacao);
     G.$$('#foc-print').forEach((x) => x.parentNode.removeChild(x));
     const el = G.el(`<div id="foc-print">
-      <div class="foc-cab">
-        <div class="foc-logo">${G.LOGO_TREMPS}</div>
-        <div class="foc-titulo">${G.esc(FOC044.titulo)}</div>
-        <div class="foc-data">Data: <span>${G.fmtData(G.hojeSP())}</span></div>
-      </div>
-      <table class="foc-tab">
-        <thead><tr><th class="cod">Código da peça</th>${R.defeitos.map((d) => `<th><b>${d.codigo}</b><span>${G.esc(d.nome)}</span></th>`).join('')}
-          <th><b>26</b><span>Total de Rejeição</span></th><th><b>27</b><span>Total Esmaltação</span></th></tr></thead>
-        <tbody>${ls.map((l) => `<tr><td class="cod">${G.esc(l.codigo)}</td>${R.defeitos.map((d) => `<td>${n(l.def.get(d.id))}</td>`).join('')}
-          <td class="t">${n(l.rejeicao)}</td><td class="t">${n(l.esmaltacao)}</td></tr>`).join('')}
-          ${Array.from({ length: Math.max(0, FOC044.linhasMinimas - ls.length) }, () => `<tr><td class="cod">&nbsp;</td>${R.defeitos.map(() => '<td></td>').join('')}<td></td><td></td></tr>`).join('')}</tbody>
-      </table>
-      <div class="foc-rodape">${G.esc(FOC044.rodape)}</div>
+      <div class="foc-print-tit">${G.esc(FOC044.titulo)}</div>
+      ${tabelaFoc(ls, false)}
+      <div class="foc-print-pe"><div class="foc-print-data">Data: <span>${G.fmtData(G.hojeSP())}</span></div>
+        <div class="foc-print-rod">${G.esc(FOC044.rodape)}</div></div>
     </div>`);
     document.body.appendChild(el);
     document.body.classList.add('imprimindo-foc');

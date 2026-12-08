@@ -194,62 +194,61 @@
     .qtd-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .qtd-modos [data-qtdmodo="certa"] { grid-column: 1 / -1; }
     .qtd-modos .btn.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
-    /* Retrabalho: abas, apontamento de defeitos (FOC044) e planilha do dia (07/12/2026) */
+    /* Retrabalho: abas + folha FOC044 na tela (08/12/2026: "um painel igual a esta folha") */
     .ret-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 4px 0 12px; border-radius: var(--raio); background: var(--line); }
     .ret-abas button { appearance: none; border: 0; border-radius: calc(var(--raio) - 3px); padding: 12px 8px; font: inherit; font-weight: 700; color: var(--ink-2); background: transparent; cursor: pointer; }
     .ret-abas button.ativo { background: var(--card); color: var(--setor, var(--ink)); box-shadow: var(--sombra); }
     .ret-abas b { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--vermelho-claro); color: #b91c1c; font-size: .85em; }
     .ret-abas b:empty { display: none; }
-    .ret-peca-sel { display: grid; gap: 2px; }
-    .ret-peca-sel strong { font-size: 2rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
-    .ret-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ret-chip { appearance: none; font: inherit; display: grid; gap: 1px; text-align: left; min-width: 96px; padding: 10px 14px; border-radius: var(--raio-sm);
-      border: 1.5px solid var(--line-2); background: var(--card); cursor: pointer; }
-    .ret-chip b { font-size: 1.15rem; }
-    .ret-chip small { color: var(--muted); font-size: .75rem; }
-    .ret-chip.ativo { border-color: var(--setor); background: var(--setor-claro); }
-    .ret-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
-    .ret-def { appearance: none; font: inherit; position: relative; min-height: 86px; padding: 10px 12px; border-radius: var(--raio); border: 1.5px solid var(--line-2);
-      background: var(--card); text-align: left; display: grid; align-content: start; gap: 2px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .ret-def:active { transform: scale(.97); background: var(--setor-claro); }
-    .ret-def:disabled { opacity: .45; cursor: not-allowed; }
-    .ret-def.enviando { opacity: .6; }
-    .ret-def-n { font-size: .75rem; font-weight: 800; color: var(--setor); }
-    .ret-def-nome { font-weight: 700; line-height: 1.15; padding-right: 46px; }
-    .ret-def-c { position: absolute; right: 10px; bottom: 8px; font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
-    .ret-desfazer { margin-top: 10px; }
-    .ret-plan-tit { margin-top: 18px; align-items: center; }
-    .ret-plan-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--raio-sm); background: var(--card); }
-    table.ret-plan { border-collapse: separate; border-spacing: 0; font-size: .82rem; min-width: 100%; }
-    .ret-plan th, .ret-plan td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 6px 8px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .ret-plan th { background: #f8f7f3; font-size: .7rem; text-align: center; white-space: normal; min-width: 78px; vertical-align: bottom; }
-    .ret-plan th span { display: block; font-size: .85rem; font-weight: 800; color: var(--setor); }
-    .ret-plan .fixa { position: sticky; left: 0; z-index: 1; background: var(--card); text-align: left; font-weight: 800; min-width: 92px; }
-    .ret-plan th.fixa { background: #f8f7f3; z-index: 2; }
-    .ret-plan .soma { font-weight: 800; background: #f6f3ff; }
-    .ret-plan .extra { color: var(--ink-2); background: #fafaf7; }
-    .ret-plan tr.atual td { background: var(--setor-claro); }
-    .ret-plan tfoot td { font-weight: 800; border-bottom: 0; }
+    body.ret-folha .pagina-estreita { max-width: 1500px; }
+    body.ret-folha .ret-abas { max-width: 560px; }
+    .foc-painel { background: #fff; color: #000; border: 1px solid var(--line-2); border-radius: 4px; padding: 14px; box-shadow: var(--sombra); font-family: Arial, Helvetica, sans-serif; }
+    .foc-p-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .foc-p-tit { font-weight: 800; font-size: 1.15rem; letter-spacing: .02em; }
+    .foc-p-data { font-weight: 700; }
+    .foc-p-data b { display: inline-block; min-width: 110px; border-bottom: 1.5px solid #000; text-align: center; }
+    .foc-p-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.foc-tabela { border-collapse: collapse; width: 100%; min-width: 980px; table-layout: fixed; }
+    .foc-tabela th, .foc-tabela td { border: 1.5px solid #000; padding: 0; text-align: center; }
+    .foc-tabela .fixa { position: sticky; left: 0; z-index: 2; background: #fff; width: 96px; }
+    .foc-tabela .foc-logo-cel { padding: 4px 6px; color: #0f7a43; vertical-align: middle; }
+    .foc-tabela .foc-logo-cel svg { width: 82px; height: auto; display: block; margin: 0 auto; }
+    .foc-tabela .foc-nome { font-size: .68rem; font-weight: 600; line-height: 1.15; height: 46px; padding: 3px 2px; vertical-align: middle; overflow-wrap: anywhere; hyphens: auto; overflow: hidden; }
+    @media (max-width: 760px) { table.foc-tabela { min-width: 1150px; } .foc-tabela .foc-nome { font-size: .62rem; } }
+    .foc-tabela .foc-nums th { font-size: .9rem; font-weight: 800; padding: 3px 0; }
+    .foc-tabela .foc-nums th.fixa { font-size: .85rem; }
+    .foc-tabela .foc-cod { font-weight: 800; font-size: .95rem; text-align: left; padding: 0 6px; height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .foc-tabela .foc-tot { font-weight: 800; font-variant-numeric: tabular-nums; background: #f4f4f4; }
+    .foc-tabela tr.atual td { background: #f3edff; }
+    .foc-tabela tr.atual td.fixa { background: #ece3ff; }
+    .foc-casa { appearance: none; display: block; width: 100%; height: 40px; border: 0; margin: 0; background: transparent; font: inherit; font-size: 1rem; font-weight: 800;
+      font-variant-numeric: tabular-nums; color: #000; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .foc-casa:hover { background: #f3edff; }
+    .foc-casa:active { background: var(--setor-claro); transform: scale(.94); }
+    .foc-casa.enviando { opacity: .5; }
+    .foc-p-add { display: flex; gap: 8px; margin-top: 10px; max-width: 520px; }
+    .foc-p-rodape { margin-top: 8px; font-size: .7rem; color: #222; }
+    .foc-p-dica { margin: 8px 0 0; }
+    .foc-p-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .foc-p-saldo { margin-top: 6px; }
     #foc-print { display: none; }
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
       body.imprimindo-foc > *:not(#foc-print) { display: none !important; }
       body.imprimindo-foc { background: #fff; }
       body.imprimindo-foc #foc-print { display: block; color: #000; font-family: Arial, Helvetica, sans-serif; }
-      .foc-cab { display: grid; grid-template-columns: 150px 1fr 200px; border: 1.5px solid #000; align-items: center; }
-      .foc-cab > div { padding: 8px 10px; }
-      .foc-logo { border-right: 1.5px solid #000; color: #0f7a43; }
-      .foc-logo svg { width: 120px; height: auto; display: block; }
-      .foc-titulo { text-align: center; font-weight: 800; font-size: 15pt; border-right: 1.5px solid #000; }
-      .foc-data { font-weight: 700; font-size: 11pt; }
-      .foc-data span { display: inline-block; min-width: 100px; border-bottom: 1px solid #000; text-align: center; }
-      table.foc-tab { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 8pt; table-layout: fixed; }
-      .foc-tab th, .foc-tab td { border: 1px solid #000; padding: 2px 3px; text-align: center; height: 6mm; }
-      .foc-tab th { font-size: 6.5pt; vertical-align: bottom; line-height: 1.1; }
-      .foc-tab th b { display: block; font-size: 9pt; }
-      .foc-tab th.cod, .foc-tab td.cod { width: 24mm; text-align: left; font-weight: 700; }
-      .foc-tab td.t { font-weight: 800; }
-      .foc-rodape { margin-top: 6px; font-size: 7pt; }
+      .foc-print-tit { text-align: right; font-weight: 800; font-size: 13pt; margin-bottom: 4px; }
+      #foc-print table.foc-tabela { min-width: 0; font-size: 8pt; }
+      #foc-print .foc-tabela .fixa { position: static; width: 24mm; }
+      #foc-print .foc-tabela .foc-nome { font-size: 6.5pt; height: 11mm; }
+      #foc-print .foc-tabela .foc-nums th { font-size: 9pt; }
+      #foc-print .foc-tabela .foc-cod { height: 7.5mm; font-size: 9pt; }
+      #foc-print .foc-tabela .casa, #foc-print .foc-tabela .foc-tot { font-size: 9pt; font-weight: 700; }
+      #foc-print .foc-tabela .foc-tot { background: none; }
+      .foc-print-pe { display: flex; gap: 18px; align-items: center; margin-top: 6px; }
+      .foc-print-data { border: 1.5px solid #000; padding: 3px 10px; font-weight: 700; font-size: 10pt; white-space: nowrap; }
+      .foc-print-data span { display: inline-block; min-width: 30mm; text-align: center; }
+      .foc-print-rod { font-size: 7pt; }
     }
     /* Retrabalho: fila e "Recuperadas" (não é perda) */
     .ret-nums { margin-top: 4px; font-size: .95rem; }
