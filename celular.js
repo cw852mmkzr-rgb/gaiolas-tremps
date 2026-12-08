@@ -805,7 +805,7 @@
   //   27 (Total Esmaltação) são calculados. Os apontamentos formam o saldo do dia, que o banco usa
   //   para abater a falta dos lotes na Expedição (sql/retrabalho_saldo.sql).
   // =================================================================
-  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '', editar: sessionStorage.getItem('gaiola_ret_editar') === '1' };
+  const R = { defeitos: [], apont: [], lotes: [], ultimos: [], timer: null, canal: null, ultimaLinha: '', editar: sessionStorage.getItem('gaiola_ret_corrigir') === '1' };
   const normPeca = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const chaveExtras = () => 'gaiola_ret_codigos_' + G.hojeSP();   // códigos adicionados à mão hoje
   const extrasRet = () => { try { return JSON.parse(localStorage.getItem(chaveExtras()) || '[]'); } catch (_) { return []; } };
@@ -850,7 +850,7 @@
     G.$('[data-ret-desfazer]', box).addEventListener('click', desfazerUltimo);
     G.$('[data-ret-editar]', box).addEventListener('click', () => {
       R.editar = !R.editar;
-      sessionStorage.setItem('gaiola_ret_editar', R.editar ? '1' : '');
+      sessionStorage.setItem('gaiola_ret_corrigir', R.editar ? '1' : '');
       desenharRet(true);
     });
     G.$('[data-ret-imprimir]', box).addEventListener('click', imprimirFoc044);
@@ -926,7 +926,7 @@
       const v = l.def.get(d.id) || 0, rot = `${G.esc(l.codigo)} · ${G.esc(d.nome)}`;
       return R.editar
         ? `<td class="casa"><input class="foc-inp" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${v || ''}" data-orig="${v}" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${rot}"></td>`
-        : `<td class="casa"><button type="button" class="foc-casa" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${rot}">${n(v)}</button></td>`;
+        : `<td class="casa"><button type="button" class="foc-casa ${v ? 'tem' : ''}" data-cod="${G.esc(l.codigo)}" data-def="${d.id}" aria-label="${rot}: ${v} — somar mais"><span class="foc-n">${n(v)}</span><span class="foc-mais" aria-hidden="true">+</span></button></td>`;
     };
     return `<table class="foc-tabela ${interativa ? 'interativa' : ''} ${interativa && R.editar ? 'editando' : ''}">
       <thead>
@@ -950,11 +950,11 @@
     const digitando = document.activeElement && document.activeElement.classList.contains('foc-inp') && alvo.contains(document.activeElement);
     const html = R.defeitos.length ? tabelaFoc(ls, true) : '<div class="vazio">Nenhum defeito cadastrado. Peça ao Admin (Cadastros › Defeitos).</div>';
     if ((forcar || !digitando) && alvo._html !== html) { const x = alvo.scrollLeft; alvo.innerHTML = html; alvo._html = html; alvo.scrollLeft = x; }
-    G.$('[data-ret-editar]', box).textContent = R.editar ? '✓ Terminar edição' : '✏ Editar números';
+    G.$('[data-ret-editar]', box).textContent = R.editar ? '✓ Terminar correção' : '✏ Corrigir números (diminuir)';
     G.$('[data-ret-editar]', box).classList.toggle('btn-primario', R.editar);
     G.$('[data-ret-dica]', box).textContent = R.editar
-      ? 'Modo edição: digite o total certo de cada casa (para mais ou para menos) e aperte Enter ou mude de casa. Casa vazia = 0.'
-      : 'Toque na casa do código e do defeito para somar 1 peça. Segure a casa para corrigir o total (subir ou baixar).';
+      ? 'Correção: digite o total certo da casa (serve para diminuir) e aperte Enter ou mude de casa. Casa vazia = 0. Depois toque em "Terminar correção".'
+      : 'Clique no + da casa (código × defeito) e diga quantas peças a mais. O número fica salvo na casa e vai somando a cada +.';
     const bd = G.$('[data-ret-desfazer]', box);
     const ult = R.ultimos[R.ultimos.length - 1];
     bd.disabled = !ult;
@@ -963,24 +963,13 @@
     G.$('[data-ret-saldo]', box).textContent = ab || sal ? `Hoje: ${G.fmtNum(ab)} peça(s) já abatida(s) da falta de lotes · saldo ${G.fmtNum(sal)} ainda sem lote.` : '';
   }
 
-  // Toque na casa = +1; segurar 0,55 s = corrigir o total. No modo edição, as casas são campos.
+  // Casa = número salvo + botão "+". O "+" abre o painel "quantas a mais?" e soma (pedido 08/12/2026:
+  // o número não se apaga, vai somando). Para diminuir: "Corrigir números" (as casas viram campos).
   function ligarCasasRet(tab) {
-    let timer = null, longo = false;
-    tab.addEventListener('pointerdown', (e) => {
-      const b = e.target.closest('.foc-casa');
-      if (!b) return;
-      longo = false;
-      clearTimeout(timer);
-      timer = setTimeout(() => { longo = true; G.vibrar(40); editarCasaRet(Number(b.dataset.def), b.dataset.cod); }, 550);
-    });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tab.addEventListener(ev, () => clearTimeout(timer)));
-    tab.addEventListener('scroll', () => clearTimeout(timer), { passive: true });
-    tab.addEventListener('contextmenu', (e) => { if (e.target.closest('.foc-casa')) e.preventDefault(); });
     tab.addEventListener('click', (e) => {
       const b = e.target.closest('.foc-casa');
       if (!b) return;
-      if (longo) { longo = false; return; }
-      apontarRet(Number(b.dataset.def), 1, b.dataset.cod, b);
+      somarCasaRet(Number(b.dataset.def), b.dataset.cod);
     });
     // modo edição: digitar o total da casa
     tab.addEventListener('keydown', (e) => {
@@ -999,13 +988,59 @@
     });
   }
 
-  // Segurar a casa: corrige o total de hoje daquela casa (subir ou baixar)
+  const totalCasaRet = (defId, cod) => R.apont.filter((a) => a.defeito_id === defId && normPeca(a.codigo_peca) === normPeca(cod)).reduce((t, a) => t + a.quantidade, 0);
+
+  // Painel do "+": quantas peças a mais nesta casa
+  function somarCasaRet(defId, cod) {
+    const d = R.defeitos.find((x) => x.id === defId);
+    if (!d || !cod) return;
+    const atual = totalCasaRet(defId, cod);
+    const m = G.modal({
+      titulo: `${d.nome} · ${cod}`,
+      corpo: `<div class="foc-somar">
+          <p class="muted" style="margin:0">Já na casa hoje: <strong data-atual>${G.fmtNum(atual)}</strong></p>
+          <label class="campo"><span>Quantas a mais?</span>
+            <input class="input input-grande num" data-qtd-mais inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Ex.: 15" autocomplete="off"></label>
+          <div class="foc-chips">${[1, 5, 10, 50].map((n) => `<button type="button" class="btn" data-chip="${n}">+${n}</button>`).join('')}</div>
+          <p class="muted pequeno" data-previa style="margin:0"></p>
+          <button type="button" class="btn-link pequeno" data-corrigir>Errou? Corrigir o total desta casa (diminuir)</button>
+        </div>`,
+      botoes: [
+        { texto: 'Cancelar' },
+        { texto: 'Adicionar', classe: 'btn-primario', acao: async (mm) => {
+          const v = G.$('[data-qtd-mais]', mm.el).value.trim();
+          if (!/^[0-9]+$/.test(v) || Number(v) < 1) throw new Error('Digite quantas peças a mais (1 ou mais).');
+          await apontarRet(defId, Number(v), cod);   // sem btn: se der erro, o painel mostra e continua aberto
+          G.toast(`+${G.fmtNum(Number(v))} ${d.nome} (${cod}) — agora ${G.fmtNum(totalCasaRet(defId, cod))}.`, 'ok');
+        } },
+      ],
+    });
+    const inp = document.querySelector('[data-qtd-mais]');
+    const corpo = inp.closest('.foc-somar');
+    const previa = G.$('[data-previa]', corpo);
+    const mostrar = () => {
+      const q = Number(inp.value) || 0;
+      previa.textContent = q > 0 ? `Vai ficar ${G.fmtNum(atual + q)} na casa (${G.fmtNum(atual)} + ${G.fmtNum(q)}).` : '';
+    };
+    inp.addEventListener('input', mostrar);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const ok = [...m.el.querySelectorAll('.modal-rodape .btn')].pop(); if (ok) ok.click(); }
+    });
+    corpo.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-chip]');
+      if (c) { inp.value = String((Number(inp.value) || 0) + Number(c.dataset.chip)); mostrar(); inp.focus(); return; }
+      if (e.target.closest('[data-corrigir]')) { m.fechar(); editarCasaRet(defId, cod); }
+    });
+    setTimeout(() => inp.focus(), 100);
+  }
+
+  // Corrigir o total de hoje daquela casa (subir ou baixar)
   function editarCasaRet(defId, cod) {
     const d = R.defeitos.find((x) => x.id === defId);
     if (!d || !cod) return;
-    const atual = R.apont.filter((a) => a.defeito_id === defId && normPeca(a.codigo_peca) === normPeca(cod)).reduce((t, a) => t + a.quantidade, 0);
+    const atual = totalCasaRet(defId, cod);
     const m = G.modal({
-      titulo: `${d.codigo} · ${d.nome}`,
+      titulo: `Corrigir · ${d.nome} · ${cod}`,
       corpo: `<p class="muted" style="margin-bottom:8px">Código <strong>${G.esc(cod)}</strong>. Hoje estão apontadas <strong>${G.fmtNum(atual)}</strong>. Qual o total certo?</p>
         <div class="foc-stepper"><button class="btn" type="button" data-passo="-1" aria-label="Menos 1">−</button>
           <input class="input input-grande num" data-qtd-ret inputmode="numeric" pattern="[0-9]*" value="${atual}">

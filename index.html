@@ -233,6 +233,17 @@
     .foc-casa:hover { background: #f3edff; }
     .foc-casa:active { background: var(--setor-claro); transform: scale(.94); }
     .foc-casa.enviando { opacity: .5; }
+    /* número salvo + botão "+" na mesma casa (08/12/2026) */
+    .foc-casa { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; }
+    .foc-casa .foc-n { min-width: 0; }
+    .foc-casa .foc-mais { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: .95rem; line-height: 1;
+      font-weight: 800; color: var(--setor); background: var(--setor-claro); border: 1px solid color-mix(in srgb, var(--setor) 35%, transparent); }
+    .foc-casa:not(.tem) .foc-mais { opacity: .55; }
+    .foc-casa:hover .foc-mais, .foc-casa:focus-visible .foc-mais { opacity: 1; background: var(--setor); color: #fff; }
+    .foc-somar { display: grid; gap: 12px; }
+    .foc-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .foc-chips .btn { font-weight: 800; min-height: 48px; }
+    .btn-link { appearance: none; background: none; border: 0; padding: 4px 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; justify-self: start; }
     /* modo "Editar números": cada casa vira um campo para digitar o total */
     .foc-inp { display: block; width: 100%; height: 40px; border: 0; margin: 0; padding: 0; text-align: center; background: #fffbe6; font: inherit; font-size: 1rem; font-weight: 800;
       font-variant-numeric: tabular-nums; color: #000; border-radius: 0; -moz-appearance: textfield; }
